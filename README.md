@@ -15,7 +15,9 @@ Built for ETHGlobal Agentic Markets (Tachi and ENS tracks).
 |---|---|
 | Room contracts + 27 tests | Done, passing locally |
 | Tachi deploy script | Written and typechecked; not yet run on Signet |
-| Coordinator, ENS adapter, agents, dashboard | Not started |
+| Tachi wallet + deposit (`npm run wallet`, `npm run deposit`) | Done; deposit in progress on Signet |
+| ENSv2 namespace + agent fleet (`npm run ens:setup`) | Written, encoded against ENS ABIs; first Sepolia run pending |
+| Coordinator, agents, dashboard | Not started |
 
 ## Layout
 
@@ -99,3 +101,19 @@ DEPLOYER_KEY=<hex key owning signet VTXOs> npm run deploy:signet
 
 For a `tb1p…` wallet, `DEPLOYER_KEY` is the tweaked (BIP-86 output) key, per Tachi's docs.
 Keep keys in `.env` (git-ignored). Never commit them.
+
+## ENS (Sepolia, ENSv2)
+
+`npm run ens:setup` registers `bindr.eth` and one subname per agent (`scripts/fleet.ts`):
+procurement, insight, oracle, scout, nexus, atlas, ranker-1..3, delivery, coordinator.
+
+- Each agent gets **its own PermissionedResolver**. ENSv2 resolver permissions apply to every
+  name a resolver serves, so one resolver per agent keeps each agent's rights to its own name.
+- Records: address (the agent key, also its Tachi `msg.sender`), ENSIP-26 `agent-context`,
+  `agent-endpoint[a2a]`, `agent-endpoint[web]`, and discovery records `bindr.role`,
+  `bindr.service`, `bindr.specialization`, `bindr.delivery-hours`, `bindr.availability`.
+- **Enhanced Access Control:** each agent may edit only `agent-context` and
+  `bindr.availability` on its own name. Address and payment records stay with the team.
+- Registration pays in ENS's Sepolia mock USDC (minted by the script). The team key
+  (index 0 of the phrase) needs Sepolia ETH for gas.
+- ENSIP-25 records (`agent-registration[...]`) are added after AgentRegistry is deployed on Tachi.

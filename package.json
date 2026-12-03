@@ -10,9 +10,11 @@
     "deploy:signet": "tsx scripts/deploy.ts",
     "typecheck": "tsc --noEmit",
     "wallet": "tsx scripts/wallet.ts",
-    "deposit": "tsx scripts/deposit.ts"
+    "deposit": "tsx scripts/deposit.ts",
+    "ens:setup": "tsx scripts/ens-setup.ts"
   },
   "dependencies": {
+    "@ensdomains/ensjs": "^5.4.0",
     "@noble/curves": "^1.9.0",
     "@scure/bip32": "^1.7.0",
     "@scure/bip39": "^1.6.0",
