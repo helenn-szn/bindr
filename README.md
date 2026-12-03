@@ -90,7 +90,9 @@ Measured gas (`forge test --gas-report`):
 ## Run
 
 ```bash
-cd contracts && forge test -vv        # solc 0.8.28 installs automatically
+cd contracts
+forge install foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@v5.4.0   # first time only
+forge test -vv                        # solc 0.8.28 installs automatically
 cd .. && npm install && npm run abi
 DEPLOYER_KEY=<hex key owning signet VTXOs> npm run deploy:signet
 ```
