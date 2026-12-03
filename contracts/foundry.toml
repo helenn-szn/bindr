@@ -1,0 +1,19 @@
+[profile.default]
+src = "src"
+test = "test"
+libs = ["lib"]
+solc = "0.8.28"
+evm_version = "cancun"   # Tachi runs Cancun (Solidity 0.8.30+ defaults to Prague)
+optimizer = true
+optimizer_runs = 1       # smallest bytecode: Tachi caps every tx, deploys included, at 1M gas
+via_ir = true
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+]
+
+[rpc_endpoints]
+tachi_signet = "https://rpc-signet.tachibtc.com"
+
+[lint]
+lint_on_build = false
