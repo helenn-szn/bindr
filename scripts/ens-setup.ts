@@ -255,12 +255,18 @@ for (const a of FLEET) {
     save();
   }
   if (!s.subname) {
-    await send("subname", {
-      address: state.parent.registry!,
-      abi: userRegistryRegisterSnippet,
-      functionName: "register",
-      args: [a.label, team.address, zeroAddress, s.resolver, SUBNAME_ROLES, BigInt(Math.floor(Date.now() / 1000)) + YEAR],
-    });
+    try {
+      await send("subname", {
+        address: state.parent.registry!,
+        abi: userRegistryRegisterSnippet,
+        functionName: "register",
+        args: [a.label, team.address, zeroAddress, s.resolver, SUBNAME_ROLES, BigInt(Math.floor(Date.now() / 1000)) + YEAR],
+      });
+    } catch (e) {
+      // 0xdef545a4 = LabelAlreadyRegistered(string): an earlier run sent it before being interrupted
+      if (!String(e).includes("0xdef545a4") && !String(e).includes("LabelAlreadyRegistered")) throw e;
+      console.log("  subname already registered (from an earlier run)");
+    }
     s.subname = true;
     save();
   }
