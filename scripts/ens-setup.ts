@@ -51,7 +51,6 @@ import { userRegistryInitializeSnippet, userRegistryRegisterSnippet } from "@ens
 import {
   permissionedResolverGrantSetterRolesSnippet,
   permissionedResolverInitializeSnippet,
-  permissionedResolverMulticallSnippet,
   permissionedResolverSetAddressSnippet,
   permissionedResolverSetTextSnippet,
 } from "@ensdomains/ensjs-abi/v2/permissionedResolver";
@@ -158,16 +157,16 @@ const resolverInit = (): Hex =>
 const salt = (kind: string, name: string) =>
   BigInt(keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }, { type: "uint256" }], [keccak256(stringToHex(kind)), namehash(name), 0n])));
 
-/** One multicall that writes the address record and text records for `name`. */
+/**
+ * Writes the address record and each text record as its own transaction. (A single multicall
+ * was cheaper, but nested writes inside it can run out of the gas the resolver forwards to them.)
+ */
 async function writeRecords(label: string, resolver: Address, name: string, addr: Address, texts: Record<string, string>) {
   const node = dns(name);
-  const calls: Hex[] = [
-    encodeFunctionData({ abi: permissionedResolverSetAddressSnippet, functionName: "setAddress", args: [node, 60n, addr] }),
-    ...Object.entries(texts).map(([k, v]) =>
-      encodeFunctionData({ abi: permissionedResolverSetTextSnippet, functionName: "setText", args: [node, k, v] }),
-    ),
-  ];
-  await send(label, { address: resolver, abi: permissionedResolverMulticallSnippet, functionName: "multicall", args: [calls] });
+  await send(`${label}: address`, { address: resolver, abi: permissionedResolverSetAddressSnippet, functionName: "setAddress", args: [node, 60n, addr] });
+  for (const [k, v] of Object.entries(texts)) {
+    await send(`${label}: ${k}`, { address: resolver, abi: permissionedResolverSetTextSnippet, functionName: "setText", args: [node, k, v] });
+  }
 }
 
 // ---------------------------------------------------------------- run

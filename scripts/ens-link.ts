@@ -24,10 +24,7 @@ import {
 } from "viem";
 import { sepolia } from "viem/chains";
 import { normalize, packetToBytes } from "viem/ens";
-import {
-  permissionedResolverMulticallSnippet,
-  permissionedResolverSetTextSnippet,
-} from "@ensdomains/ensjs-abi/v2/permissionedResolver";
+import { permissionedResolverSetTextSnippet } from "@ensdomains/ensjs-abi/v2/permissionedResolver";
 import { Tachi } from "./tachi.js";
 import { readEnv } from "./wallet.js";
 import { FLEET, accountAt, keyAt } from "./fleet.js";
@@ -67,19 +64,19 @@ const dns = (name: string): Hex => toHex(packetToBytes(normalize(name)));
 
 async function setTexts(label: string, resolver: Address, name: string, texts: Record<string, string>) {
   for (let i = 0; i < 20 && !(await pub.getCode({ address: resolver }))?.length; i++) await new Promise((r) => setTimeout(r, 3_000));
-  const calls = Object.entries(texts).map(([k, v]) =>
-    encodeFunctionData({ abi: permissionedResolverSetTextSnippet, functionName: "setText", args: [dns(name), k, v] }),
-  );
-  const hash = await wallet.writeContract({
-    address: resolver,
-    abi: permissionedResolverMulticallSnippet,
-    functionName: "multicall",
-    args: [calls],
-    gas: 1_500_000n,
-  });
-  const r = await pub.waitForTransactionReceipt({ hash });
-  if (r.status !== "success") throw new Error(`${label} failed: https://sepolia.etherscan.io/tx/${hash}`);
-  console.log(`  ${label}  https://sepolia.etherscan.io/tx/${hash}`);
+  // one transaction per record: nested writes inside a multicall can run out of forwarded gas
+  for (const [k, v] of Object.entries(texts)) {
+    const hash = await wallet.writeContract({
+      address: resolver,
+      abi: permissionedResolverSetTextSnippet,
+      functionName: "setText",
+      args: [dns(name), k, v],
+      gas: 1_500_000n,
+    });
+    const r = await pub.waitForTransactionReceipt({ hash });
+    if (r.status !== "success") throw new Error(`${label} failed: https://sepolia.etherscan.io/tx/${hash}`);
+    console.log(`  ${label} (${k.length > 40 ? k.slice(0, 40) + "…" : k})  https://sepolia.etherscan.io/tx/${hash}`);
+  }
 }
 
 console.log(`AgentRegistry on Tachi ${REGISTRY}\nERC-7930 ${REGISTRY_7930}\n`);
