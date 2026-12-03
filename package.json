@@ -8,10 +8,14 @@
     "test:contracts": "cd contracts && forge test -vv",
     "abi": "tsx scripts/export-abi.ts",
     "deploy:signet": "tsx scripts/deploy.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "wallet": "tsx scripts/wallet.ts"
   },
   "dependencies": {
     "@noble/curves": "^1.9.0",
+    "@scure/bip32": "^1.7.0",
+    "@scure/bip39": "^1.6.0",
+    "@scure/btc-signer": "^1.8.1",
     "@tachibtc/tachi-sdk-ts": "0.3.0",
     "viem": "^2.30.0"
   },

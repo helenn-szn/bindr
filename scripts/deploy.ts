@@ -2,20 +2,40 @@
  * Deploy Bindr to Tachi Signet.
  *
  *   cd contracts && forge build && cd ..
- *   DEPLOYER_KEY=<hex key owning signet VTXOs> npm run deploy:signet
+ *   npm run deploy:signet
+ *
+ * Uses the keys `npm run wallet` saved in .env and picks whichever one holds Tachi
+ * VTXOs (or DEPLOYER_KEY if you set it).
  *
  * Ten deploys, about 4.9M gas in total: roughly 5,000-6,000 signet sats at gasPrice 1.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { encodeAbiParameters, type Hex } from "viem";
 import { SIGNET, Tachi } from "./tachi.js";
 
 const artifact = (name: string): Hex =>
   JSON.parse(readFileSync(new URL(`../contracts/out/${name}.sol/${name}.json`, import.meta.url), "utf8")).bytecode.object;
 
-const key = process.env.DEPLOYER_KEY;
-if (!key) throw new Error("Set DEPLOYER_KEY");
-const tachi = new Tachi(key);
+const env: Record<string, string> = existsSync(new URL("../.env", import.meta.url))
+  ? Object.fromEntries(
+      readFileSync(new URL("../.env", import.meta.url), "utf8")
+        .split("\n")
+        .filter((l) => /^[A-Z_]+=/.test(l))
+        .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]),
+    )
+  : {};
+const candidates = [process.env.DEPLOYER_KEY, env.TACHI_KEY_TWEAKED, env.TACHI_KEY_INTERNAL].filter(Boolean) as string[];
+if (candidates.length === 0) throw new Error("No key: run `npm run wallet` first, or set DEPLOYER_KEY");
+
+let funded: Tachi | undefined;
+for (const k of candidates) {
+  const t = new Tachi(k);
+  const sats = await t.sats();
+  console.log(`key ${t.owner.slice(0, 12)}…  ${sats} sats in VTXOs`);
+  if (sats > 0n && !funded) funded = t;
+}
+if (!funded) throw new Error("None of the keys holds Tachi VTXOs yet. Claim from the faucet, then deposit into Tachi.");
+const tachi: Tachi = funded;
 console.log(`Deployer ${tachi.address}, ${await tachi.sats()} sats available\n`);
 
 async function deploy(name: string, args: Hex = "0x") {
