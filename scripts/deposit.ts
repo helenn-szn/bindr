@@ -73,16 +73,42 @@ if (!state.fundingTxid) {
   console.log(`Sent ${amountSats} sats to the vault: ${MEMPOOL.replace("/api", "")}/tx/${dep.txid}`);
 }
 
-// 3. Wait for a confirmation
-for (let i = 0; ; i++) {
-  const res = await fetch(`${MEMPOOL}/tx/${state.fundingTxid}/status`).catch(() => null);
-  const status = res && res.ok ? ((await res.json()) as { confirmed: boolean; block_height?: number }) : null;
-  if (status?.confirmed) {
-    console.log(`Confirmed in Signet block ${status.block_height}`);
-    break;
+// 3. Wait for a confirmation (asks Tachi's Bitcoin RPC first, then two public explorers)
+async function confirmations(txid: string): Promise<{ n: number; source: string } | { error: string }> {
+  const errors: string[] = [];
+  try {
+    const tx = await rpc.call<{ confirmations?: number }>("getrawtransaction", [txid, true]);
+    return { n: tx.confirmations ?? 0, source: "Tachi Bitcoin RPC" };
+  } catch (e) {
+    errors.push(`Tachi RPC: ${(e as Error).message}`);
   }
-  if (i % 6 === 0) console.log("Waiting for the Bitcoin Signet confirmation (about 10 minutes)...");
-  await sleep(10_000);
+  for (const base of ["https://btc-signet.xverse.app", MEMPOOL]) {
+    try {
+      const res = await fetch(`${base}/tx/${txid}/status`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const st = (await res.json()) as { confirmed: boolean };
+      return { n: st.confirmed ? 1 : 0, source: base };
+    } catch (e) {
+      errors.push(`${base}: ${(e as Error).message}`);
+    }
+  }
+  return { error: errors.join(" | ") };
+}
+if (process.env.DEPOSIT_CONFIRMED === "1") {
+  console.log("Skipping the confirmation check (DEPOSIT_CONFIRMED=1)");
+} else {
+  for (let i = 0; ; i++) {
+    const c = await confirmations(state.fundingTxid!);
+    if ("n" in c && c.n > 0) {
+      console.log(`Confirmed (${c.n} confirmation${c.n > 1 ? "s" : ""}, checked via ${c.source})`);
+      break;
+    }
+    if (i % 6 === 0) {
+      console.log("error" in c ? `Couldn't check the confirmation: ${c.error}` : "Waiting for the Bitcoin Signet confirmation...");
+      if ("error" in c) console.log("If an explorer shows it confirmed, re-run with DEPOSIT_CONFIRMED=1");
+    }
+    await sleep(10_000);
+  }
 }
 
 // 4. Tachi DEPOSIT: sign once, cache, broadcast cached bytes, wait for the VTXO
