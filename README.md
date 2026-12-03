@@ -14,9 +14,10 @@ Built for ETHGlobal Agentic Markets (Tachi and ENS tracks).
 | Part | State |
 |---|---|
 | Room contracts + 27 tests | Done, passing locally |
-| Tachi deploy script | Written and typechecked; not yet run on Signet |
-| Tachi wallet + deposit (`npm run wallet`, `npm run deposit`) | Done; deposit in progress on Signet |
-| ENSv2 namespace + agent fleet (`npm run ens:setup`) | Written, encoded against ENS ABIs; first Sepolia run pending |
+| Contracts on Tachi Signet | **Deployed** (see `deployments/tachi-signet.json`; router `0x21e3f95f…40232`) |
+| Tachi wallet, deposit, agent gas (`wallet`, `deposit`, `fund-agents`) | Done: 400,000 signet sats onboarded, 11 agents funded |
+| ENSv2 namespace + agent fleet (`npm run ens:setup`) | `bindr.eth` registered on Sepolia; agents set up |
+| ENSIP-25 link to AgentRegistry on Tachi (`npm run ens:link`) | Written; first run pending |
 | Coordinator, agents, dashboard | Not started |
 
 ## Layout
@@ -116,4 +117,7 @@ procurement, insight, oracle, scout, nexus, atlas, ranker-1..3, delivery, coordi
   `bindr.availability` on its own name. Address and payment records stay with the team.
 - Registration pays in ENS's Sepolia mock USDC (minted by the script). The team key
   (index 0 of the phrase) needs Sepolia ETH for gas.
-- ENSIP-25 records (`agent-registration[...]`) are added after AgentRegistry is deployed on Tachi.
+- `npm run ens:link` registers each agent in AgentRegistry on Tachi (sent by the agent's own key)
+  and writes its ENSIP-25 record `agent-registration[<ERC-7930 registry>][<agentId>] = 1`.
+  The registry's ERC-7930 address on Tachi (chain `0x54434849`) is
+  `0x000100000454434849141d6bbb2979510eadb63c3180086556cd9995c381`.
