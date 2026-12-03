@@ -1,0 +1,23 @@
+{
+  "name": "bindr",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Bindr: programmable Rooms for autonomous agent commerce on Tachi, with ENSv2 identities",
+  "type": "module",
+  "scripts": {
+    "test:contracts": "cd contracts && forge test -vv",
+    "abi": "tsx scripts/export-abi.ts",
+    "deploy:signet": "tsx scripts/deploy.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/curves": "^1.9.0",
+    "@tachibtc/tachi-sdk-ts": "0.3.0",
+    "viem": "^2.30.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
