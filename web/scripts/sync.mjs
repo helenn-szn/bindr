@@ -18,3 +18,11 @@ if (existsSync(runs)) {
   for (const f of readdirSync(runs)) if (f.endsWith(".json") && f !== "latest.json") copy(`runs/${f}`, `runs/${f}`);
 }
 console.log("synced data");
+
+// Local dev only: give the dashboard the sandbox buyer key from the root .env (never committed).
+import { readFileSync, writeFileSync } from "node:fs";
+const rootEnv = new URL(".env", root);
+if (existsSync(rootEnv)) {
+  const line = readFileSync(rootEnv, "utf8").split(/\r?\n/).find((l) => l.startsWith("SANDBOX_BUYER_KEY="));
+  if (line) writeFileSync(new URL("../.env.local", import.meta.url), line.trim() + "\n");
+}

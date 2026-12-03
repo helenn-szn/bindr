@@ -196,3 +196,6 @@ select:focus, input:focus { outline: 3px solid var(--primary); outline-offset: 1
   .msg { max-width: 92%; }
   .chat { padding-left: 0; }
 }
+
+button.secondary { display: inline-flex; align-items: center; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--line-2); background: transparent; color: var(--text); cursor: pointer; margin-top: 18px; }
+button.secondary:hover { background: var(--hover); }

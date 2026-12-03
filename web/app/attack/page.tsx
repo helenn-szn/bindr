@@ -6,10 +6,10 @@ export default function AttackPage() {
   const sb = sandbox();
   return (
     <>
-      <TopBar crumbs={["Tools"]} title="Award simulator" />
+      <TopBar crumbs={["Tools"]} title={sb ? `Award console · Room #${sb.roomId}` : "Award console"} />
       <div className="page">
         <p className="muted" style={{ margin: "0 0 16px" }}>
-          Checks an award against the live Room contract (read-only, no transaction).
+          Awards are sent to the live Room contract on Tachi. Only valid ones would pay, and the console never sends those, so the Room stays open.
           {sb ? (
             <>
               {" "}
@@ -24,6 +24,8 @@ export default function AttackPage() {
           <AttackBox
             offers={Object.entries(sb.offers).map(([name, o]) => ({ name, price: Number(o.price), hours: o.deliverySeconds / 3600 }))}
             top={sb.scores[0]?.provider}
+            buyer={sb.buyer}
+            explorer="https://signet.tachibtcscan.com"
           />
         ) : (
           <div className="card muted">

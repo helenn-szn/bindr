@@ -34,7 +34,7 @@ export function Sidebar() {
       </nav>
       <nav className="navgroup">
         <div className="navlabel txt">Tools</div>
-        {item("/attack", "Award simulator", <IconShield />, (p) => p.startsWith("/attack"))}
+        {item("/attack", "Award console", <IconShield />, (p) => p.startsWith("/attack"))}
       </nav>
       <div className="sidefoot">
         <div className="org">

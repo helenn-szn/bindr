@@ -1,14 +1,16 @@
 /**
- * Opens a long-running "sandbox" Room on Tachi for the dashboard's attack box.
+ * Opens a long-running sandbox Room on Tachi for the dashboard's award console.
  *
- * The Room stays open for 29 days and is never awarded: providers are admitted, sign their
- * offers (the prices Room 4's agents negotiated) and the ranking evaluators sign the table.
- * Visitors can then ask the live contract (failedRules, a read-only view) whether an award
- * they make up would pass, without anyone spending sats.
+ * The Room stays open for 29 days: providers are admitted, sign their offers (the prices
+ * Room 4's agents negotiated) and the ranking evaluators sign the table. Its buyer is a
+ * dedicated sandbox key (index 12) with a capped amount of sats, so the dashboard server can
+ * send visitors' awards as real transactions. The server only ever sends awards that the
+ * contract will refuse, so the Room is never closed.
  *
- *   npm run room:sandbox      writes runs/sandbox.json
+ *   npm run room:sandbox      writes runs/sandbox.json and SANDBOX_BUYER_KEY to .env
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { schnorr } from "@noble/curves/secp256k1";
 import { encodeAbiParameters, encodeFunctionData, keccak256, stringToHex, type Address, type Hex } from "viem";
 import { Tachi } from "./tachi.js";
 import { readEnv } from "./wallet.js";
@@ -38,7 +40,15 @@ const agent = (l: string) => new Tachi(keyAt(M, idx(l)));
 
 const source = JSON.parse(readFileSync(new URL("../runs/room-4.json", import.meta.url), "utf8"));
 const treasury = new Tachi(env.TACHI_KEY);
-const buyer = agent("procurement");
+// Dedicated sandbox buyer: not one of the 11 agents, holds only a small amount of sats.
+const SANDBOX_INDEX = 12;
+const buyerKey = keyAt(M, SANDBOX_INDEX);
+const buyer = new Tachi(buyerKey);
+if (!env.SANDBOX_BUYER_KEY) {
+  appendFileSync(new URL("../.env", import.meta.url), `\nSANDBOX_BUYER_KEY=${buyerKey}\n`);
+  console.log("Saved SANDBOX_BUYER_KEY to .env (add it to Vercel's environment variables)");
+}
+const SANDBOX_SATS = BigInt(process.env.SANDBOX_SATS ?? "30000");
 const coordinator = agent("coordinator");
 const DAYS = 29n * 24n * 3600n;
 const t0 = await treasury.chainTime();
@@ -63,6 +73,10 @@ const rankers = ["ranker-1", "ranker-2", "ranker-3"].map((l) => acct(l).address)
 const approvers = [acct("delivery").address];
 const data = (fn: string, args: readonly unknown[]) => encodeFunctionData({ abi: bindrAbi, functionName: fn, args });
 
+if ((await buyer.sats()) < SANDBOX_SATS / 3n) {
+  const owner = Buffer.from(schnorr.getPublicKey(Buffer.from(buyerKey.slice(2), "hex"))).toString("hex");
+  await treasury.send(`fund sandbox buyer with ${SANDBOX_SATS} sats`, { to: treasury.address, data: "0x", pay: [{ owner, amount: SANDBOX_SATS }] });
+}
 await treasury.send("mint", { to: ESCROW_TOKEN, data: encodeFunctionData({ abi: tokenAbi, functionName: "mint", args: [treasury.address, cfg.maxPrice] }) });
 await treasury.send("approve", { to: ESCROW_TOKEN, data: encodeFunctionData({ abi: tokenAbi, functionName: "approve", args: [ROUTER, cfg.maxPrice] }) });
 const id = (await call<bigint>(treasury, ROUTER, bindrAbi, "roomCount")) + 1n;

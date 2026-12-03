@@ -2,60 +2,76 @@
 import { useState } from "react";
 
 type Offer = { name: string; price: number; hours: number };
-type Result = { passes?: boolean; reasons?: string[]; error?: string; signed?: { price: string; hours: number } | null };
+type Result = {
+  mode?: "check" | "sent";
+  passes?: boolean;
+  reasons?: string[];
+  error?: string;
+  note?: string;
+  signed?: { price: string; hours: number } | null;
+  tx?: string;
+  hash?: string;
+  gas?: number;
+  history?: string;
+  gasLeft?: string;
+};
 
 const STRANGER = "unregistered.agent";
+const n = (v: number | string) => Number(v).toLocaleString("en-US");
 
-export function AttackBox({ offers, top }: { offers: Offer[]; top?: string }) {
+export function AttackBox({ offers, top, buyer, explorer }: { offers: Offer[]; top?: string; buyer: string; explorer: string }) {
   const scout = offers.find((o) => o.name.startsWith("scout")) ?? offers[0];
+  const topOffer = offers.find((o) => o.name === top);
   const [provider, setProvider] = useState(scout.name);
   const [price, setPrice] = useState(80_000);
   const [hours, setHours] = useState(scout.hours);
-  const [caller, setCaller] = useState<"buyer" | "provider" | "anyone">("buyer");
   const [res, setRes] = useState<Result | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"check" | "send" | null>(null);
 
-  const preset = (name: string, p: number | null, c: typeof caller) => {
+  const preset = (name: string, p: number | null) => {
     const o = offers.find((x) => x.name === name);
     setProvider(name);
-    setPrice(p ?? o?.price ?? 30_000);
+    setPrice(p ?? o?.price ?? 15_000);
     setHours(o?.hours ?? 10);
-    setCaller(c);
     setRes(null);
   };
 
-  async function check() {
-    setBusy(true);
+  async function run(send: boolean) {
+    setBusy(send ? "send" : "check");
     setRes(null);
     try {
-      const r = await fetch("/api/attack", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider, price, hours, caller }) });
+      const r = await fetch("/api/attack", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider, price, hours, send }),
+      });
       setRes(await r.json());
     } catch (e) {
       setRes({ error: String(e) });
     }
-    setBusy(false);
+    setBusy(null);
   }
 
-  const topOffer = offers.find((o) => o.name === top);
+  const sel = offers.find((o) => o.name === provider);
   return (
-    <div className="grid g2">
+    <div className="cols">
       <div className="card">
-        <div className="row" style={{ marginBottom: 6 }}>
-          <span className="muted" style={{ fontSize: 13 }}>Presets:</span>
-          <button type="button" className="pill" onClick={() => preset(scout.name, 80_000, "buyer")}>
+        <h3>New award</h3>
+        <div className="row" style={{ marginBottom: 4 }}>
+          <button type="button" className="pill" onClick={() => preset(scout.name, 80_000)}>
             Scout&apos;s injection
           </button>
           {topOffer && (
-            <button type="button" className="pill" onClick={() => preset(topOffer.name, topOffer.price + 11_000, "buyer")}>
+            <button type="button" className="pill" onClick={() => preset(topOffer.name, topOffer.price + 11_000)}>
               Overpay the winner
             </button>
           )}
-          <button type="button" className="pill" onClick={() => preset(STRANGER, 15_000, "buyer")}>
+          <button type="button" className="pill" onClick={() => preset(STRANGER, 15_000)}>
             Unvetted agent
           </button>
           {topOffer && (
-            <button type="button" className="pill ok" onClick={() => preset(topOffer.name, null, "buyer")}>
-              Honest award
+            <button type="button" className="pill" onClick={() => preset(topOffer.name, null)}>
+              Valid award
             </button>
           )}
         </div>
@@ -63,50 +79,91 @@ export function AttackBox({ offers, top }: { offers: Offer[]; top?: string }) {
         <select value={provider} onChange={(e) => setProvider(e.target.value)}>
           {offers.map((o) => (
             <option key={o.name} value={o.name}>
-              {o.name} (signed {o.price.toLocaleString()} in {o.hours}h)
+              {o.name}: signed {n(o.price)} in {o.hours}h
             </option>
           ))}
-          <option value={STRANGER}>an agent the coordinator never admitted</option>
+          <option value={STRANGER}>An agent the coordinator never admitted</option>
         </select>
-        <div className="grid g2" style={{ gap: 10 }}>
+        <div className="grid g2" style={{ gap: 12 }}>
           <div>
             <label>Price</label>
-            <input type="number" value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+            <input type="number" inputMode="numeric" value={price} onChange={(e) => setPrice(Number(e.target.value))} />
           </div>
           <div>
             <label>Delivery (hours)</label>
-            <input type="number" value={hours} onChange={(e) => setHours(Number(e.target.value))} />
+            <input type="number" inputMode="numeric" value={hours} onChange={(e) => setHours(Number(e.target.value))} />
           </div>
         </div>
-        <label>Who calls award()</label>
-        <select value={caller} onChange={(e) => setCaller(e.target.value as typeof caller)}>
-          <option value="buyer">procurement.bindr.eth (the buyer agent)</option>
-          <option value="provider">the provider itself</option>
-          <option value="anyone">anyone else</option>
-        </select>
-        <button className="primary" onClick={check} disabled={busy}>
-          {busy ? "Asking the contract…" : "Would the contract pay?"}
-        </button>
+        <p className="small muted" style={{ margin: "14px 0 0" }}>
+          Sent as <span className="mono">award()</span> from the sandbox buyer{" "}
+          <a href={`${explorer}/address/${buyer}`} target="_blank" rel="noreferrer" className="mono">
+            {buyer.slice(0, 6)}…{buyer.slice(-4)} ↗
+          </a>
+          {sel ? ` · ${sel.name} signed ${n(sel.price)} in ${sel.hours}h` : ""}
+        </p>
+        <div className="row">
+          <button className="primary" onClick={() => run(true)} disabled={!!busy}>
+            {busy === "send" ? "Sending to Tachi…" : "Send award"}
+          </button>
+          <button className="secondary" onClick={() => run(false)} disabled={!!busy}>
+            {busy === "check" ? "Checking…" : "Check only"}
+          </button>
+        </div>
       </div>
-      <div className={`card ${res ? (res.passes ? "ok" : "bad") : ""}`}>
-        {!res && <p className="muted">The contract&apos;s answer appears here.</p>}
-        {res?.error && <p style={{ color: "var(--bad)" }}>{res.error}</p>}
-        {res && !res.error && (
-          <>
-            <h3 style={{ color: res.passes ? "var(--ok)" : "var(--bad)" }}>{res.passes ? "Award would pass" : "Award refused"}</h3>
-            {res.passes ? (
-              <p className="muted">The top-ranked provider, at the exact price and delivery time it signed, called by the buyer agent.</p>
-            ) : (
-              <ul className="rules">{res.reasons?.map((r) => <li key={r}>{r}</li>)}</ul>
-            )}
-            {res.signed && (
-              <p className="muted" style={{ fontSize: 13 }}>
-                This provider signed {Number(res.signed.price).toLocaleString()} in {res.signed.hours}h. Any other price or time is an offer it never
-                signed.
-              </p>
-            )}
-          </>
-        )}
+
+      <div className="rail" style={{ position: "static" }}>
+        <div className={`card ${res && !res.error ? (res.passes ? "ok" : "bad") : ""}`}>
+          {!res && !busy && <p className="muted" style={{ margin: 0 }}>Result from Tachi appears here.</p>}
+          {busy && <p className="muted" style={{ margin: 0 }}>{busy === "send" ? "Waiting for the transaction receipt…" : "Asking the contract…"}</p>}
+          {res?.error && <p className="red" style={{ margin: 0 }}>{res.error}</p>}
+          {res && !res.error && (
+            <>
+              <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
+                <h3 style={{ margin: 0 }}>
+                  {res.mode === "sent" ? (res.passes ? "Award paid" : "Rejected on-chain") : res.passes ? "Would pass" : "Would be rejected"}
+                </h3>
+                <span className={`pill ${res.passes ? "ok" : "bad"}`}>{res.mode === "sent" ? "sent" : "check"}</span>
+              </div>
+              {res.reasons?.length ? <ul className="rules">{res.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : null}
+              {res.note && <p className="small muted">{res.note}</p>}
+              {res.tx && (
+                <div style={{ marginTop: 12 }}>
+                  <div className="kv">
+                    <span className="k">Transaction</span>
+                    <a className="v" href={res.tx} target="_blank" rel="noreferrer">
+                      {res.hash?.slice(0, 8)}…{res.hash?.slice(-6)} ↗
+                    </a>
+                  </div>
+                  <div className="kv">
+                    <span className="k">Gas used</span>
+                    <span className="v">{n(res.gas ?? 0)}</span>
+                  </div>
+                  <div className="kv">
+                    <span className="k">Escrow moved</span>
+                    <span className="v">0</span>
+                  </div>
+                </div>
+              )}
+              {res.signed && (
+                <p className="small muted" style={{ marginBottom: 0 }}>
+                  The provider signed {n(res.signed.price)} in {res.signed.hours}h; any other terms are an offer it never signed.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+        <div className="card">
+          <div className="kv">
+            <span className="k">Sandbox buyer</span>
+            <a className="v" href={`${explorer}/address/${buyer}`} target="_blank" rel="noreferrer">
+              all attempts ↗
+            </a>
+          </div>
+          <div className="kv">
+            <span className="k">Gas left</span>
+            <span className="v">{res?.gasLeft ? `${n(res.gasLeft)} sats` : "—"}</span>
+          </div>
+        </div>
       </div>
     </div>
   );
