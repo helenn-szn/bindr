@@ -103,7 +103,20 @@ const save = () => writeFileSync(STATE, JSON.stringify(state, null, 2));
 const dns = (name: string): Hex => toHex(packetToBytes(normalize(name)));
 
 async function send(label: string, req: { address: Address; abi: readonly unknown[]; functionName: string; args: readonly unknown[] }) {
-  const { request } = await pub.simulateContract({ ...req, account: team } as never);
+  // Public RPCs sit behind load balancers: a node may not have seen a contract deployed a
+  // moment ago yet. Retry the pre-flight simulation a few times before giving up.
+  let request: unknown;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      ({ request } = await pub.simulateContract({ ...req, account: team } as never));
+      break;
+    } catch (e) {
+      const known = /0xdef545a4|LabelAlreadyRegistered/.test(String(e));
+      if (known || attempt >= 4) throw e;
+      console.log(`  ${label}: pre-check failed (attempt ${attempt}), retrying in 6 s...`);
+      await new Promise((r) => setTimeout(r, 6_000));
+    }
+  }
   const hash = await wallet.writeContract(request as never);
   const receipt = await pub.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error(`${label} failed: https://sepolia.etherscan.io/tx/${hash}`);
@@ -121,7 +134,10 @@ async function deployProxy(label: string, impl: Address, salt: bigint, init: Hex
   });
   const [ev] = parseEventLogs({ abi: proxyDeployedEventSnippet, logs: receipt.logs, eventName: "ProxyDeployed" });
   if (!ev) throw new Error(`${label}: no ProxyDeployed event`);
-  return (ev.args as { proxyAddress: Address }).proxyAddress;
+  const proxy = (ev.args as { proxyAddress: Address }).proxyAddress;
+  // wait until the RPC serving us can see the new contract
+  for (let i = 0; i < 10 && !(await pub.getCode({ address: proxy }))?.length; i++) await new Promise((r) => setTimeout(r, 3_000));
+  return proxy;
 }
 
 const resolverInit = (): Hex =>
