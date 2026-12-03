@@ -57,28 +57,33 @@ export class Tachi {
    * Set `expectRevert` to send a transaction that should fail (e.g. the demo's rejected
    * award): it still lands on-chain with a failed receipt carrying the revert data.
    */
-  async send(label: string, tx: { to?: string; data: string; expectRevert?: boolean }): Promise<Sent> {
+  async send(
+    label: string,
+    tx: { to?: string; data: string; expectRevert?: boolean; pay?: { owner: string; amount: bigint }[] },
+  ): Promise<Sent> {
     const sim = await this.client.evmCall({ from: this.address, to: tx.to, data: tx.data });
     if (sim.status !== 1 && !tx.expectRevert) throw new Error(`${label}: would fail: ${sim.error ?? sim.return_data}`);
 
     let gasLimit = BigInt(Math.ceil(Math.max(sim.gas_used, 30_000) * 1.2));
     if (gasLimit > MAX_GAS_PER_EVM_CALL) gasLimit = MAX_GAS_PER_EVM_CALL;
     const fee = maxGasFeeSats({ gasLimit, gasPrice: 1n });
+    const paying = (tx.pay ?? []).reduce((t, p) => t + p.amount, 0n);
+    const need = fee + paying;
 
     const { vtxos } = await this.client.getAddressVtxos(this.owner);
     const free = vtxos.filter((v) => !v.spent && !v.locked).sort((a, b) => b.amount - a.amount);
     const inputs: string[] = [];
     let have = 0n;
     for (const v of free) {
-      if (have >= fee) break;
+      if (have >= need) break;
       inputs.push(v.id);
       have += BigInt(v.amount);
     }
-    if (have < fee) throw new Error(`${label}: needs ${fee} sats for gas, key has ${have}. Deposit signet sats.`);
+    if (have < need) throw new Error(`${label}: needs ${need} sats, key has ${have}. Deposit signet sats.`);
 
     const base = {
       inputs,
-      outputs: have > fee ? [{ owner: this.owner, amount: have - fee }] : [],
+      outputs: [...(tx.pay ?? []), ...(have > need ? [{ owner: this.owner, amount: have - need }] : [])],
       pubKey: this.owner,
       nonce: await this.client.getEvmNonce(this.owner),
       gasLimit,
