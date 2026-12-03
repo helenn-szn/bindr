@@ -24,7 +24,7 @@ const env: Record<string, string> = existsSync(new URL("../.env", import.meta.ur
         .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]),
     )
   : {};
-const candidates = [process.env.DEPLOYER_KEY, env.TACHI_KEY_TWEAKED, env.TACHI_KEY_INTERNAL].filter(Boolean) as string[];
+const candidates = [process.env.DEPLOYER_KEY, env.TACHI_KEY].filter(Boolean) as string[];
 if (candidates.length === 0) throw new Error("No key: run `npm run wallet` first, or set DEPLOYER_KEY");
 
 let funded: Tachi | undefined;
