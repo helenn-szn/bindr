@@ -21,6 +21,7 @@ import {
   depositToVault,
   encodeTachiTx,
   getAccountNonce,
+  getFeeEstimate,
   signTachiTx,
   verifyVaultP2tr,
   vtxoIdFromDeposit,
@@ -32,9 +33,9 @@ const TACHI = "https://rpc-signet.tachibtc.com";
 const VALIDATORS = `${TACHI}/tachi_validators`;
 const MEMPOOL = "https://mempool.space/signet/api";
 const STATE = new URL("../.tachi-deposit.json", import.meta.url);
-const amountSats = BigInt(process.env.DEPOSIT_SATS ?? "50000");
+let amountSats = BigInt(process.env.DEPOSIT_SATS ?? "50000");
 
-type State = { vaultAddress?: string; fundingTxid?: string; signedDepositHex?: string; vtxoId?: string; done?: boolean };
+type State = { vaultAddress?: string; fundingTxid?: string; signedDepositHex?: string; vtxoId?: string; done?: boolean; amountSats?: string };
 const state: State = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {};
 const save = () => writeFileSync(STATE, JSON.stringify(state, null, 2));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -69,9 +70,26 @@ if (!state.fundingTxid) {
   console.log(`Wallet ${wallet.receiveAddress} balance: ${JSON.stringify(bal, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`);
   const dep = await depositToVault({ vault, userWallet: wallet, rpc, amountSats, feeRateSatVb: 2, skipSync: true });
   state.fundingTxid = dep.txid;
+  state.amountSats = amountSats.toString();
   save();
   console.log(`Sent ${amountSats} sats to the vault: ${MEMPOOL.replace("/api", "")}/tx/${dep.txid}`);
 }
+
+// The amount that actually reached the vault (saved at funding; older runs read it from the L1 tx)
+if (state.amountSats) {
+  amountSats = BigInt(state.amountSats);
+} else if (process.env.DEPOSIT_SATS) {
+  state.amountSats = amountSats.toString(); // the amount you sent earlier, given again explicitly
+  save();
+} else {
+  const tx = await rpc.call<{ vout: { value: number; scriptPubKey: { address?: string } }[] }>("getrawtransaction", [state.fundingTxid, true]);
+  const out = tx.vout.find((o) => o.scriptPubKey.address === vault.p2tr.address);
+  if (!out) throw new Error(`Funding tx ${state.fundingTxid} has no output to the vault`);
+  amountSats = BigInt(Math.round(out.value * 1e8));
+  state.amountSats = amountSats.toString();
+  save();
+}
+console.log(`Vault deposit: ${amountSats} sats`);
 
 // 3. Wait for a confirmation (asks Tachi's Bitcoin RPC first, then two public explorers)
 async function confirmations(txid: string): Promise<{ n: number; source: string } | { error: string }> {
@@ -111,24 +129,43 @@ if (process.env.DEPOSIT_CONFIRMED === "1") {
   }
 }
 
-// 4. Tachi DEPOSIT: sign once, cache, broadcast cached bytes, wait for the VTXO
+// 4. Tachi DEPOSIT: sign once, cache, broadcast the cached bytes, wait for the VTXO.
+//    A deposit the daemon REJECTED was never accepted, so only then is it safe to sign a new one.
 const signer = {
   publicKey: Buffer.from(secp256k1.getPublicKey(key, true)),
   sign: (h: Uint8Array) => Buffer.from(secp256k1.sign(h, key).toCompactRawBytes()),
   signSchnorr: (h: Uint8Array) => Buffer.from(schnorr.sign(h, key)),
 };
-if (!state.signedDepositHex) {
+async function signDeposit() {
+  const est = await getFeeEstimate({ baseUrl: TACHI });
+  const feeSats = BigInt(Math.max(est.recommendedFeeSats, est.minFeeSats, 1));
   const nonce = await getAccountNonce(userXOnly, { baseUrl: TACHI });
-  const signed = await signTachiTx(buildTachiTxDeposit({ userXOnly, amountSats, nonce }), signer);
+  // The VTXO plus the fee add up to what was sent to the vault.
+  const signed = await signTachiTx(buildTachiTxDeposit({ userXOnly, amountSats: amountSats - feeSats, nonce, feeSats }), signer);
   state.signedDepositHex = Buffer.from(encodeTachiTx(signed)).toString("hex");
   state.vtxoId = Buffer.from(vtxoIdFromDeposit(signed)).toString("hex");
   save(); // cached BEFORE broadcasting, so a crash can never lead to a second signature
+  console.log(`Signed Tachi deposit: ${amountSats - feeSats} sats + ${feeSats} sats fee`);
 }
-try {
-  // re-send the exact cached bytes; never re-sign
-  await broadcastVtxoToTachiMempool(Buffer.from(state.signedDepositHex!, "hex"), { url: `${TACHI}/tachi_txBroadcastSync` });
-} catch (e) {
-  console.log(`Broadcast note: ${(e as Error).message} (fine if it was already accepted)`);
+if (!state.signedDepositHex) await signDeposit();
+for (let attempt = 0; ; attempt++) {
+  try {
+    // re-send the exact cached bytes; never re-sign an envelope the daemon may have accepted
+    await broadcastVtxoToTachiMempool(Buffer.from(state.signedDepositHex!, "hex"), { url: `${TACHI}/tachi_txBroadcastSync` });
+    break;
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (/rejected/i.test(msg) && attempt === 0) {
+      console.log(`Tachi rejected the cached deposit (${msg}). It was never accepted, so signing a new one.`);
+      delete state.signedDepositHex;
+      delete state.vtxoId;
+      save();
+      await signDeposit();
+      continue;
+    }
+    console.log(`Broadcast note: ${msg} (fine if it was already accepted)`);
+    break;
+  }
 }
 console.log(`Waiting for VTXO ${state.vtxoId} ...`);
 await waitForVtxoCommit(Buffer.from(state.vtxoId!, "hex"), { baseUrl: TACHI, overallTimeoutMs: 180_000 });
