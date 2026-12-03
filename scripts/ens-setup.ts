@@ -105,6 +105,13 @@ const dns = (name: string): Hex => toHex(packetToBytes(normalize(name)));
 async function send(label: string, req: { address: Address; abi: readonly unknown[]; functionName: string; args: readonly unknown[] }) {
   // Public RPCs sit behind load balancers: a node may not have seen a contract deployed a
   // moment ago yet. Retry the pre-flight simulation a few times before giving up.
+  // Calls to an existing contract: wait until the RPC node can see its code, otherwise a
+  // lagging node treats it as an empty account and under-estimates gas (seen as out-of-gas).
+  if (req.address !== ENS.factory && req.address !== ENS.ethRegistrar && req.address !== ENS.usdc) {
+    for (let i = 0; i < 20 && !(await pub.getCode({ address: req.address }))?.length; i++) {
+      await new Promise((r) => setTimeout(r, 3_000));
+    }
+  }
   let request: unknown;
   for (let attempt = 1; ; attempt++) {
     try {
@@ -117,7 +124,8 @@ async function send(label: string, req: { address: Address; abi: readonly unknow
       await new Promise((r) => setTimeout(r, 6_000));
     }
   }
-  const hash = await wallet.writeContract(request as never);
+  // Fixed, generous gas limit: never trust one node's estimate (only gas actually used is paid).
+  const hash = await wallet.writeContract({ ...(request as object), gas: 1_500_000n } as never);
   const receipt = await pub.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error(`${label} failed: https://sepolia.etherscan.io/tx/${hash}`);
   console.log(`  ${label}  https://sepolia.etherscan.io/tx/${hash}`);
