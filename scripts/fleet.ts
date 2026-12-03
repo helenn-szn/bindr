@@ -8,7 +8,8 @@
 import { HDKey } from "@scure/bip32";
 import { mnemonicToSeedSync } from "@scure/bip39";
 import { privateKeyToAccount } from "viem/accounts";
-import { toHex } from "viem";
+import { hexToBytes, toHex } from "viem";
+import { secp256k1 } from "@noble/curves/secp256k1";
 
 export type Role = "buyer" | "provider" | "ranker" | "delivery" | "coordinator";
 
@@ -80,9 +81,25 @@ export const FLEET: AgentSpec[] = [
   },
 ];
 
-export function keyAt(mnemonic: string, index: number): `0x${string}` {
+/** The key exactly as derived (index 0, the team's Sepolia wallet, always uses this). */
+export function rawKeyAt(mnemonic: string, index: number): `0x${string}` {
   const k = HDKey.fromMasterSeed(mnemonicToSeedSync(mnemonic)).derive(`m/44'/60'/0'/0/${index}`).privateKey!;
   return toHex(k);
+}
+
+/**
+ * Agent keys are normalised to an even-Y public key (BIP-340 style). Tachi transactions carry
+ * only the 32-byte x-only key, so Tachi's msg.sender is always the address of the even-Y point.
+ * For a key whose point has odd Y, its usual Ethereum address would differ from its Tachi
+ * msg.sender. Negating such a key (d -> n - d) keeps the same x-only key (same VTXOs) and makes
+ * the Ethereum address, the EIP-712 signer and the Tachi msg.sender one and the same.
+ */
+export function keyAt(mnemonic: string, index: number): `0x${string}` {
+  const raw = rawKeyAt(mnemonic, index);
+  if (index === 0) return raw;
+  const d = BigInt(raw);
+  const odd = secp256k1.getPublicKey(hexToBytes(raw), true)[0] === 3;
+  return odd ? toHex(secp256k1.CURVE.n - d, { size: 32 }) : raw;
 }
 
 export const accountAt = (mnemonic: string, index: number) => privateKeyToAccount(keyAt(mnemonic, index));

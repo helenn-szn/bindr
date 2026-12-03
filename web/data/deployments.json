@@ -1,0 +1,59 @@
+{
+  "network": "tachi-signet",
+  "chainId": "0x54434849",
+  "explorer": "https://signet.tachibtcscan.com",
+  "deployer": "0xbb975ddde3a6a58ec1affe584ad9c148cc03a84a",
+  "at": "2026-12-03T19:16:50.588Z",
+  "Bindr": {
+    "address": "0x21e3f95ff6fd37f20036c057ef28a5ca31a40232",
+    "tx": "4b089674a920a9b9e9ebcc4a7041699976bc4894d6ad47118ddceafc47c9117c",
+    "gas": 344998
+  },
+  "AgentRegistry": {
+    "address": "0x1d6bbb2979510eadb63c3180086556cd9995c381",
+    "tx": "356e48044af488e8ef0ce8daffa7e429895bf7be0d7126ce48ddef0660987261",
+    "gas": 544277
+  },
+  "EscrowToken": {
+    "address": "0xbee5342915c915e252f87798cdc542045d1c89fe",
+    "tx": "cce7ec003d8b1f890ee05a04fba1f5fc780a23eb9815a97578b19bafa53f3bb9",
+    "gas": 475885
+  },
+  "Signatures": {
+    "address": "0x26614cc67f9dcb5491359071c8f4667fc96b78e8",
+    "tx": "f57d0719695756922eb2536eee8f78ee86838c2ceb2a96f438844890c2a59185",
+    "gas": 533613
+  },
+  "modules": {
+    "opening": {
+      "address": "0x75e0bfd4ddcc4c06d2eba45313a82b7dd92c87ec",
+      "tx": "f930f93b97cb58e8387ff453bb26efbb51b9f2fdb662dbb1304383d875e0e2d9",
+      "gas": 641648
+    },
+    "admission": {
+      "address": "0x6f810141f42d4c7e6b7b1efc2d83aea9d2abcd3f",
+      "tx": "cec426e91cf1add99157043e58e4521ee901e76c2c9899a7a31b9fe9e3b2685c",
+      "gas": 370383
+    },
+    "rules": {
+      "address": "0x2c4ffca01a65a993ba88d6970b60814ee0b17e50",
+      "tx": "b10e74ceac887431a8b1ed03d50f18bed475a12552e28d4b981da03b03edd303",
+      "gas": 587680
+    },
+    "awarding": {
+      "address": "0x0169ac74a2dfd964c6b4d6b621b8ca650013271e",
+      "tx": "f89f8806ff90abefec9cb2c02a7716ad8b8e09b49d4015c51704f547d876eeb0",
+      "gas": 409733
+    },
+    "settlement": {
+      "address": "0xa47a9a28c1a08a937ea307c0ff8d087822b6d32b",
+      "tx": "4bbf294fb96e52a243f42a80d783c17b746172f1e3d6bf604fb847c9f2f42097",
+      "gas": 465527
+    },
+    "reader": {
+      "address": "0xfaaacd41d7bf6af1f58322e53d55afe960026947",
+      "tx": "34138f1135cedb9a7798af4aaa9734e906f7a0bcb14589c491bd8a40aab7b51d",
+      "gas": 481491
+    }
+  }
+}

@@ -5,7 +5,7 @@
  * BIP-340 Schnorr, and every transaction is capped at 1,000,000 gas. The key's normal
  * Ethereum address is msg.sender, so the same key can also sign EIP-712 messages.
  */
-import { schnorr, secp256k1 } from "@noble/curves/secp256k1";
+import { schnorr } from "@noble/curves/secp256k1";
 import {
   TachiClient,
   buildCallTx,
@@ -39,12 +39,24 @@ export class Tachi {
     this.#key = Uint8Array.from(Buffer.from(keyHex.replace(/^0x/, ""), "hex"));
     this.client = new TachiClient({ baseUrl: rpc });
     this.owner = toHex(schnorr.getPublicKey(this.#key));
-    this.address = evmAddressFromPubKey(toHex(secp256k1.getPublicKey(this.#key, true))) as `0x${string}`;
+    // msg.sender on Tachi: the transaction carries only the x-only key, so it is the address of
+    // the even-Y point (see keyAt in fleet.ts for why agent keys are normalised to match).
+    this.address = evmAddressFromPubKey(this.owner) as `0x${string}`;
   }
 
   async sats(): Promise<bigint> {
     const { vtxos } = await this.client.getAddressVtxos(this.owner);
     return vtxos.filter((v) => !v.spent && !v.locked).reduce((t, v) => t + BigInt(v.amount), 0n);
+  }
+
+  /** block.timestamp as the Tachi EVM sees it (simulates a tiny deploy that returns TIMESTAMP). */
+  async chainTime(): Promise<bigint> {
+    // initcode: TIMESTAMP PUSH0 MSTORE PUSH1 0x20 PUSH0 RETURN
+    const r = await this.client.evmCall({ from: this.address, data: "0x425f5260205ff3" });
+    const hex = (r.return_data ?? "").replace(/^0x/, "");
+    if (r.status === 1 && hex.length >= 2) return BigInt("0x" + hex);
+    const { blocks } = await this.client.listBlocks({ page: 1, page_size: 1 } as never);
+    return BigInt(blocks[0].time);
   }
 
   /** Read-only call (nothing is committed). */
@@ -61,8 +73,18 @@ export class Tachi {
     label: string,
     tx: { to?: string; data: string; expectRevert?: boolean; pay?: { owner: string; amount: bigint }[] },
   ): Promise<Sent> {
-    const sim = await this.client.evmCall({ from: this.address, to: tx.to, data: tx.data });
-    if (sim.status !== 1 && !tx.expectRevert) throw new Error(`${label}: would fail: ${sim.error ?? sim.return_data}`);
+    // The node can lag a moment behind the receipt of our previous transaction, so a
+    // simulation that fails is retried a few times before we give up.
+    let sim = await this.client.evmCall({ from: this.address, to: tx.to, data: tx.data });
+    for (let i = 0; i < 4 && sim.status !== 1 && !tx.expectRevert; i++) {
+      await new Promise((r) => setTimeout(r, 4_000));
+      sim = await this.client.evmCall({ from: this.address, to: tx.to, data: tx.data });
+    }
+    if (sim.status !== 1 && !tx.expectRevert) {
+      const err = new Error(`${label}: would fail: ${sim.error ?? ""} ${sim.return_data ?? ""}`) as Error & { returnData?: string };
+      err.returnData = sim.return_data;
+      throw err;
+    }
 
     let gasLimit = BigInt(Math.ceil(Math.max(sim.gas_used, 30_000) * 1.2));
     if (gasLimit > MAX_GAS_PER_EVM_CALL) gasLimit = MAX_GAS_PER_EVM_CALL;

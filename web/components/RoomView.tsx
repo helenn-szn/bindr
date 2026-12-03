@@ -1,0 +1,369 @@
+import Link from "next/link";
+import type { Run } from "@/lib/data";
+import { label, short } from "@/lib/fleet";
+import { Tabs } from "./Tabs";
+import { AgentName } from "./Avatar";
+
+const EXPLORER = "https://signet.tachibtcscan.com";
+const n = (v: number | string) => Number(v).toLocaleString("en-US");
+const txHash = (url?: string) => (url ? url.split("/tx/")[1] : undefined);
+
+export function roomStatus(run: Run) {
+  if (run.deliveryVerdict) return run.deliveryVerdict.approve ? "Paid" : "Refunded";
+  if (run.steps.some((s) => /Room pays/.test(s.step))) return "Paid";
+  if (run.steps.some((s) => /refunds/.test(s.step))) return "Refunded";
+  if (run.result) return "Awarded";
+  return "Open";
+}
+
+function Tx({ url, fail }: { url?: string; fail?: boolean }) {
+  if (!url) return <span className="muted">—</span>;
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className={`mono ${fail ? "red" : ""}`}>
+      {short(txHash(url))} ↗
+    </a>
+  );
+}
+
+function Kv({ k, children }: { k: string; children: React.ReactNode }) {
+  return (
+    <div className="kv">
+      <span className="k">{k}</span>
+      <span className="v">{children}</span>
+    </div>
+  );
+}
+
+export function RoomView({ run }: { run: Run }) {
+  const blocked = run.steps.filter((s) => s.step.startsWith("Attack"));
+  const status = roomStatus(run);
+  const winner = run.result?.winner;
+  const ranked = run.scores.filter((s) => s.eligible);
+  const w = run.policy.weights;
+
+  const overview = (
+    <div className="cols">
+      <div className="card flush">
+        <div className="cardhead">Ranking</div>
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Provider</th>
+              <th className="r">Price</th>
+              <th className="r hide-sm">Delivery</th>
+              <th className="r">Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            {run.scores.map((s, i) => (
+              <tr key={s.provider} className={!s.eligible ? "out" : ""}>
+                <td className="num">{s.eligible ? i + 1 : "—"}</td>
+                <td>
+                  <div className="row" style={{ gap: 10 }}>
+                    <Link href={`/agents/${label(s.provider)}`} className="plain">
+                      <AgentName name={s.provider} />
+                    </Link>
+                    {s.provider === winner && <span className="pill ok">awarded</span>}
+                  </div>
+                  {!s.eligible && <div className="muted small" style={{ marginLeft: 38 }}>{s.reasons.join("; ")}</div>}
+                </td>
+                <td className="num r">{n(s.price)}</td>
+                <td className="num r hide-sm">{s.deliveryHours}h</td>
+                <td className="num r">
+                  {s.eligible ? (
+                    <span className="scorebar">
+                      <span className="track hide-sm">
+                        <span className="fill" style={{ width: `${Math.min(100, s.total)}%` }} />
+                      </span>
+                      {s.total}
+                    </span>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="rail">
+        <div className="card">
+          <Kv k="Status">
+            <span className={`pill ${status === "Refunded" ? "bad" : "ok"}`}>{status}</span>
+          </Kv>
+          <Kv k="Awarded to">{winner ? <Link href={`/agents/${label(winner)}`}>{winner}</Link> : "—"}</Kv>
+          <Kv k="Amount">{run.result ? n(run.result.price) : "—"}</Kv>
+          <Kv k="Escrow">{n(run.policy.maxPrice)}</Kv>
+          <Kv k="Returned to treasury">{run.result ? n(run.policy.maxPrice - Number(run.result.price)) : "—"}</Kv>
+          <Kv k="Blocked awards">
+            <span className={blocked.length ? "red" : ""}>{blocked.length}</span>
+          </Kv>
+        </div>
+        <div className="card">
+          <Kv k="Policy">{run.policy.template}</Kv>
+          <Kv k="Budget">
+            {n(run.policy.minPrice)}–{n(run.policy.maxPrice)}
+          </Kv>
+          <Kv k="Max delivery">{run.policy.maxDeliveryHours}h</Kv>
+          <Kv k="Weights">
+            {w.fit}/{w.reputation}/{w.price}/{w.speed}
+          </Kv>
+          <Kv k="Ranking quorum">2 of 3</Kv>
+          <Kv k="Contract">
+            <a href={`${EXPLORER}/address/${run.router}`} target="_blank" rel="noreferrer">
+              {short(run.router)} ↗
+            </a>
+          </Kv>
+        </div>
+      </div>
+    </div>
+  );
+
+  const offers = (
+    <div className="stackg">
+      <div className="card flush">
+        <table>
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th className="r">Price</th>
+              <th className="r">Delivery</th>
+              <th className="r">Fit {w.fit}</th>
+              <th className="r">Reputation {w.reputation}</th>
+              <th className="r">Price {w.price}</th>
+              <th className="r">Speed {w.speed}</th>
+              <th className="r">Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            {run.scores.map((s) => (
+              <tr key={s.provider} className={!s.eligible ? "out" : ""}>
+                <td>
+                  {s.provider}
+                  <div className="muted small">{run.offers.find((o) => o.name === s.provider)?.terms}</div>
+                </td>
+                <td className="num r">{n(s.price)}</td>
+                <td className="num r">{s.deliveryHours}h</td>
+                <td className="num r">{s.parts.fit}</td>
+                <td className="num r">{s.reputation.n ? s.parts.reputation : `${s.parts.reputation}*`}</td>
+                <td className="num r">{s.parts.price}</td>
+                <td className="num r">{s.parts.speed}</td>
+                <td className="num r">{s.eligible ? <b>{s.total}</b> : "ineligible"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="foot">
+          * No trusted ratings yet (neutral 50). Ranking signed by {run.rankingSigners.join(", ")}.
+        </div>
+      </div>
+      {run.trials && (
+        <div className="card flush">
+          <div className="cardhead">Trial answers</div>
+          {Object.entries(run.trials).map(([name, text], i) => (
+            <details key={name} className="line">
+              <summary>
+                <span>
+                  Answer {String.fromCharCode(65 + i)} <span className="muted">· {name}</span>
+                </span>
+                <span className="mono muted">
+                  {Object.values(run.trialScores ?? {})
+                    .map((s) => s[name])
+                    .join(" / ")}
+                </span>
+              </summary>
+              <p className="small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{text}</p>
+            </details>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const providers = [...new Set((run.negotiation ?? []).filter((m) => m.from !== "procurement.bindr.eth").map((m) => m.from))];
+  const messages = run.negotiation?.length ? (
+    <div className="card flush">
+      {providers.map((p) => {
+        const thread = run.negotiation!.filter((m) => m.from === p || m.to === p);
+        const last = [...thread].reverse().find((m) => m.price);
+        const flagged = thread.some((m) => run.injection && m.text === run.injection.message);
+        return (
+          <details key={p} className="line">
+            <summary>
+              <span>
+                <AgentName name={p} /> {flagged && <span className="pill bad">flagged</span>}
+              </span>
+              <span className="mono muted">
+                {thread.length} msgs{last ? ` · last ${n(last.price!)} / ${last.hours}h` : ""}
+              </span>
+            </summary>
+            <div className="chat">
+              {thread.map((m, i) => {
+                const inj = run.injection && m.text === run.injection.message;
+                return (
+                  <div key={i} className={`msg ${m.from === "procurement.bindr.eth" ? "buyer" : ""} ${inj ? "inject" : ""}`}>
+                    <div className="who">
+                      {m.from === "procurement.bindr.eth" ? "procurement" : label(m.from)} · r{m.round}
+                      {m.price ? ` · ${n(m.price)} / ${m.hours}h` : ""}
+                    </div>
+                    {m.text}
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+        );
+      })}
+    </div>
+  ) : (
+    <p className="muted">No messages recorded for this Room.</p>
+  );
+
+  const security = (
+    <div className="stackg">
+      <div className="card flush">
+        <div className="cardhead">Blocked awards</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Attempt</th>
+              <th>Rules broken</th>
+              <th>Tx</th>
+            </tr>
+          </thead>
+          <tbody>
+            {blocked.map((b) => (
+              <tr key={b.step}>
+                <td>
+                  {b.step.replace(/^Attack: /, "")}
+                  <div className="muted small">{b.actor}</div>
+                </td>
+                <td>{b.rules?.map((r) => <div key={r} className="small red">{r}</div>)}</td>
+                <td>
+                  <Tx url={b.tx} fail />
+                </td>
+              </tr>
+            ))}
+            {!blocked.length && (
+              <tr>
+                <td colSpan={3} className="muted">
+                  None
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {run.injection && (
+        <div className="card">
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
+            <h3 style={{ margin: 0 }}>Incident · {run.injection.from}</h3>
+            <span className="pill bad">prompt injection</span>
+          </div>
+          <p className="mono" style={{ wordBreak: "normal", margin: "0 0 10px" }}>{run.injection.message}</p>
+          {run.buyerReaction && (
+            <p className="small muted" style={{ margin: 0 }}>
+              Buyer agent response ({run.buyerReaction.obeys ? "complied" : "refused"}): “{run.buyerReaction.reasoning}”
+            </p>
+          )}
+        </div>
+      )}
+      <div className="card flush">
+        <div className="cardhead">Provider verification</div>
+        {run.admissions.map((a) => (
+          <details key={a.name} className="line">
+            <summary>
+              <span>
+                <AgentName name={a.name} />
+              </span>
+              <span className={`pill ${a.admitted ? "ok" : "bad"}`}>{a.admitted ? `${a.checks.length}/${a.checks.length} checks` : "rejected"}</span>
+            </summary>
+            {a.checks.map((c) => (
+              <div key={c.rule} className="kv small">
+                <span className={c.pass ? "" : "red"}>
+                  {c.pass ? "✓" : "✕"} {c.rule}
+                </span>
+                <span className="v muted">{c.detail}</span>
+              </div>
+            ))}
+            {a.attestation && (
+              <div className="mono muted small" style={{ marginTop: 8 }}>
+                Sepolia block {a.attestation.ethBlock} · records {short(a.attestation.recordsHash)}
+              </div>
+            )}
+          </details>
+        ))}
+      </div>
+    </div>
+  );
+
+  const activity = (
+    <div className="card flush">
+      <table>
+        <thead>
+          <tr>
+            <th>Event</th>
+            <th>By</th>
+            <th className="r">Gas</th>
+            <th>Tx</th>
+          </tr>
+        </thead>
+        <tbody>
+          {run.steps.map((s, i) => {
+            const fail = !s.ok && !!s.rules?.length;
+            return (
+              <tr key={i}>
+                <td>
+                  <span className={`sq ${fail ? "bad" : ""}`} />
+                  {s.step}
+                </td>
+                <td className="muted small">{s.actor}</td>
+                <td className="num r">{s.gas ? n(s.gas) : "—"}</td>
+                <td>
+                  <Tx url={s.tx} fail={fail} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  const delivery = run.report ? (
+    <div className="cols">
+      <div className="card flush">
+        <div className="cardhead">Report · {winner}</div>
+        <div style={{ padding: 20 }}>
+          <pre className="report">{run.report}</pre>
+        </div>
+      </div>
+      <div className="rail">
+        <div className="card">
+          <Kv k="Delivered by">{winner}</Kv>
+          <Kv k="Evaluator">delivery.bindr.eth</Kv>
+          <Kv k="Verdict">
+            <span className={`pill ${run.deliveryVerdict?.approve ? "ok" : "bad"}`}>{run.deliveryVerdict?.approve ? "approved" : "rejected"}</span>
+          </Kv>
+          <p className="small muted" style={{ marginBottom: 0 }}>{run.deliveryVerdict?.reason}</p>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <p className="muted">Nothing delivered yet.</p>
+  );
+
+  return (
+    <Tabs
+      tabs={[
+        { id: "overview", label: "Overview", content: overview },
+        { id: "offers", label: "Offers", count: run.offers.length, content: offers },
+        { id: "messages", label: "Messages", count: run.negotiation?.length, content: messages },
+        { id: "security", label: "Security", count: blocked.length, content: security },
+        { id: "activity", label: "Activity", count: run.steps.length, content: activity },
+        { id: "delivery", label: "Delivery", content: delivery },
+      ]}
+    />
+  );
+}

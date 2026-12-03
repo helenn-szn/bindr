@@ -1,0 +1,122 @@
+{
+  "agents": {
+    "procurement": {
+      "name": "procurement.bindr.eth",
+      "address": "0x026FA378CF9FD19936d2C3b5F597A8Ed2757cB44",
+      "resolver": "0xB7D814C9a665799dbC75815401e1cDCaa8DeBad2",
+      "records": true,
+      "grants": true,
+      "subname": true,
+      "agentId": "1",
+      "linked": true
+    },
+    "insight": {
+      "name": "insight.bindr.eth",
+      "address": "0x776F3fd32c5dceb2b4c0CC4a621d57e733Ec9CF7",
+      "resolver": "0x4B7a24CF4DB6e2e8997bd118D687A150698cBE73",
+      "records": true,
+      "grants": true,
+      "subname": true,
+      "agentId": "2",
+      "linked": true
+    },
+    "oracle": {
+      "name": "oracle.bindr.eth",
+      "address": "0x5986B8C8eEcAd61137Ff2fCf19A78136F0C840A8",
+      "resolver": "0x89A048c3e0087588EC6DDCbC77f3209386CEAB8f",
+      "records": true,
+      "grants": true,
+      "subname": true,
+      "agentId": "3",
+      "linked": true
+    },
+    "scout": {
+      "name": "scout.bindr.eth",
+      "address": "0x6068153EeF282C32f749c841782e958d269F854F",
+      "resolver": "0x7879C101EE6d777b8A29b34F239508Be78B8D8dd",
+      "records": true,
+      "grants": true,
+      "subname": true,
+      "agentId": "4",
+      "linked": true
+    },
+    "nexus": {
+      "name": "nexus.bindr.eth",
+      "address": "0x0eBB184527db7eBAF7E83F751bEc40e4826911EB",
+      "resolver": "0x898EB9F6c91f0BD2bEE344A524113F0b4755d0F1",
+      "records": true,
+      "grants": true,
+      "subname": true,
+      "agentId": "5",
+      "linked": true
+    },
+    "atlas": {
+      "name": "atlas.bindr.eth",
+      "address": "0x62128bc06D8aE55eA22297c58dB89F9CcD652948",
+      "resolver": "0xDf60b2C0e33c3B7b03a1859bE2F1Adf304635717",
+      "records": true,
+      "grants": true,
+      "subname": true,
+      "agentId": "6",
+      "linked": true
+    },
+    "ranker-1": {
+      "name": "ranker-1.bindr.eth",
+      "address": "0x3489F3595E7842C19cdCdF8C452AC8a311E84c3D",
+      "resolver": "0xBD4e8e15ad1b443077da7EEf5C069b53C62f3814",
+      "records": true,
+      "grants": true,
+      "subname": true,
+      "agentId": "7",
+      "linked": true
+    },
+    "ranker-2": {
+      "name": "ranker-2.bindr.eth",
+      "address": "0xe722FAbde0eCC69B1DD861d60A82a4ec05F43D71",
+      "resolver": "0xB3E2B12F22Ad915F7fF9Fe429a230FA9558943C5",
+      "records": true,
+      "grants": true,
+      "subname": true,
+      "agentId": "8",
+      "linked": true
+    },
+    "ranker-3": {
+      "name": "ranker-3.bindr.eth",
+      "address": "0x435aC15ACfeb6330574Aabc1F822F2c311382Ecf",
+      "resolver": "0xaC6cF1d25BeaacD68AA173Cd449fF3027C03E4Cd",
+      "records": true,
+      "grants": true,
+      "subname": true,
+      "agentId": "9",
+      "linked": true
+    },
+    "delivery": {
+      "name": "delivery.bindr.eth",
+      "address": "0x1B2F81407992B3bc3b01b7b99bdaeB80bA34d98a",
+      "resolver": "0xD928cB68b6a657bF7B983BcbF49FA5D8c5a380fd",
+      "records": true,
+      "grants": true,
+      "subname": true,
+      "agentId": "10",
+      "linked": true
+    },
+    "coordinator": {
+      "name": "coordinator.bindr.eth",
+      "address": "0xd501bFd987541187d6814eADaF95735F59C744aB",
+      "resolver": "0x969b8B6AA75317Ac4D67cd2D168f9c8A3E55Df30",
+      "records": true,
+      "grants": true,
+      "subname": true,
+      "agentId": "11",
+      "linked": true
+    }
+  },
+  "parent": {
+    "name": "bindr.eth",
+    "resolver": "0x21E6cBf2155bfe8C5596806BF240697a41d3F27e",
+    "registry": "0x7519fc1643Bfa6eCeD83b6F5414e7fCf1a29A50b",
+    "registered": true,
+    "recordsSet": true,
+    "linked": true
+  }
+}

@@ -1,6 +1,14 @@
+# secrets: never commit
+.env
+.env.*
+.tachi-deposit.json
+
+# dependencies and build output
 node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
 contracts/out/
 contracts/cache/
-.env
 contracts/lib/
-.tachi-deposit.json

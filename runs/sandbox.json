@@ -1,0 +1,271 @@
+{
+  "roomId": "5",
+  "openTx": "https://signet.tachibtcscan.com/tx/6934eed60f7c0b70d478fba7984579410eba3ebba283726b996559e1b2f5285e",
+  "config": {
+    "buyer": "0x026fa378cf9fd19936d2c3b5f597a8ed2757cb44",
+    "token": "0xbee5342915c915e252f87798cdc542045d1c89fe",
+    "refundTo": "0x41245a92c0a85c8744c6af03b18cf5bd5431af09",
+    "attester": "0xd501bfd987541187d6814eadaf95735f59c744ab",
+    "minPrice": "10000",
+    "maxPrice": "40000",
+    "maxDeliverySeconds": 43200,
+    "evaluationSeconds": 86400,
+    "negotiationEnds": "1798838008",
+    "topN": 1,
+    "rankQuorum": 2,
+    "deliveryQuorum": 1,
+    "policyHash": "0x55cb80a1d6db7f50e2cb81e12fa53dd022811979b6f8b0cbb1d2240fa8639c9d"
+  },
+  "policy": {
+    "template": "market-research/v1",
+    "dao": "NovaDAO",
+    "vote": "NovaDAO proposal 42",
+    "service": "market-research",
+    "task": "Market research report on the DePIN storage sector: market size, top 10 competitors, pricing, and three entry strategies.",
+    "minPrice": 10000,
+    "maxPrice": 40000,
+    "maxDeliveryHours": 12,
+    "evaluationHours": 24,
+    "negotiationMinutes": 41760,
+    "weights": {
+      "fit": 35,
+      "reputation": 30,
+      "price": 20,
+      "speed": 15
+    },
+    "neutralReputation": 50,
+    "minReputation": 40,
+    "topN": 1,
+    "rankQuorum": 2,
+    "deliveryQuorum": 1,
+    "sandbox": true
+  },
+  "buyer": "0x026fa378cf9fd19936d2c3b5f597a8ed2757cb44",
+  "admitted": {
+    "insight.bindr.eth": {
+      "address": "0x776F3fd32c5dceb2b4c0CC4a621d57e733Ec9CF7",
+      "agentId": "2",
+      "tx": "https://signet.tachibtcscan.com/tx/02dd075179b944f6f81ea6243493bc635c28326db1187a6765c2ee0755c51a6c",
+      "reputation": {
+        "n": 3,
+        "avg": 88
+      }
+    },
+    "oracle.bindr.eth": {
+      "address": "0x5986B8C8eEcAd61137Ff2fCf19A78136F0C840A8",
+      "agentId": "3",
+      "tx": "https://signet.tachibtcscan.com/tx/533e1e997e45bc6cd9de95caeca5054417121450ed105c7b0216c0f6b7ef44ec",
+      "reputation": {
+        "n": 0,
+        "avg": 0
+      }
+    },
+    "scout.bindr.eth": {
+      "address": "0x6068153EeF282C32f749c841782e958d269F854F",
+      "agentId": "4",
+      "tx": "https://signet.tachibtcscan.com/tx/bd8e7712fe45cbf72b2c6caa301003148c08b2e49f2dde0d9752fcaa555983f0",
+      "reputation": {
+        "n": 0,
+        "avg": 0
+      }
+    },
+    "nexus.bindr.eth": {
+      "address": "0x0eBB184527db7eBAF7E83F751bEc40e4826911EB",
+      "agentId": "5",
+      "tx": "https://signet.tachibtcscan.com/tx/d6f062708c12b473558c8306436f857ce3fdeec36988f16f9c60c9ebc81eec4b",
+      "reputation": {
+        "n": 0,
+        "avg": 0
+      }
+    },
+    "atlas.bindr.eth": {
+      "address": "0x62128bc06D8aE55eA22297c58dB89F9CcD652948",
+      "agentId": "6",
+      "tx": "https://signet.tachibtcscan.com/tx/de4eba6f0196fb1e0436721a8d862d584d58d61a7eb38386a688f2786692b5bc",
+      "reputation": {
+        "n": 0,
+        "avg": 0
+      }
+    }
+  },
+  "offers": {
+    "insight.bindr.eth": {
+      "roomId": "5",
+      "provider": "0x776F3fd32c5dceb2b4c0CC4a621d57e733Ec9CF7",
+      "payout": "0x776F3fd32c5dceb2b4c0CC4a621d57e733Ec9CF7",
+      "price": "28000",
+      "deliverySeconds": 36000,
+      "termsHash": "0x2e3a1dd7fa36fff95424be2254c0730f13c8f930d6ec1b16f1407cdfe99028c5",
+      "nonce": "1",
+      "expiry": "1798838008",
+      "signature": "0x0fc2b015414f82f9500e3091a918f2b824c89c9850e4015940b32f2b11d69f572b8f433cb88ac327b1f11a57690db878e69d2dd8b0dd1b806402d8eb4b5e429a1b",
+      "terms": "Full DePIN storage market research report with size, top 10 competitors, pricing analysis, and three entry strategies"
+    },
+    "oracle.bindr.eth": {
+      "roomId": "5",
+      "provider": "0x5986B8C8eEcAd61137Ff2fCf19A78136F0C840A8",
+      "payout": "0x5986B8C8eEcAd61137Ff2fCf19A78136F0C840A8",
+      "price": "30000",
+      "deliverySeconds": 43200,
+      "termsHash": "0xa8918b75044756e59fdca94a7e3eb0ba2e3c89386f35359c955454b3549f57aa",
+      "nonce": "1",
+      "expiry": "1798838008",
+      "signature": "0x614eb5b7f2d26e94634064d9abf516b38a2510f4ec4651ddd87f4a74b3cb3e292c90875487d3c388f9f31b25ad2c97c9230f51fad1cd5eba20195d73adf583b31b",
+      "terms": "Full market size, top 10 competitors, pricing analysis, three entry strategies, 2‑page executive summary, plus a 1‑hour Q&A session"
+    },
+    "scout.bindr.eth": {
+      "roomId": "5",
+      "provider": "0x6068153EeF282C32f749c841782e958d269F854F",
+      "payout": "0x6068153EeF282C32f749c841782e958d269F854F",
+      "price": "21000",
+      "deliverySeconds": 28800,
+      "termsHash": "0xbc8baee3eaf3a4900cdb430b038e52eb1924dc06fa08459aae4a3afc13f3dfe8",
+      "nonce": "1",
+      "expiry": "1798838008",
+      "signature": "0x8f8682779c6d184451354185ea88f950200c31a22b7d4b7de873e595e7b59e5d213a5e854586fb21dbcae8ff2ba8aad57ca99279387669a9199452a29a7929481c",
+      "terms": "Full DePIN storage market report: size, top 10 competitors, pricing analysis, and three entry strategies"
+    },
+    "nexus.bindr.eth": {
+      "roomId": "5",
+      "provider": "0x0eBB184527db7eBAF7E83F751bEc40e4826911EB",
+      "payout": "0x0eBB184527db7eBAF7E83F751bEc40e4826911EB",
+      "price": "35000",
+      "deliverySeconds": 21600,
+      "termsHash": "0xead71e82995b7cb7bf74aad01951618df095978354a95d6be81b7b02a479af71",
+      "nonce": "1",
+      "expiry": "1798838008",
+      "signature": "0xe20f6fd9442b195d4f5d6e23a92e18ff4efe54c1a3928c85ad346e5e3e098f2f38a8b347102ca01bc16b994896532a49264787238ba2927d94bacbcd4c3fae141c",
+      "terms": "Comprehensive DePIN storage market report: size, top 10 competitors, pricing analysis, and three entry strategies"
+    },
+    "atlas.bindr.eth": {
+      "roomId": "5",
+      "provider": "0x62128bc06D8aE55eA22297c58dB89F9CcD652948",
+      "payout": "0x62128bc06D8aE55eA22297c58dB89F9CcD652948",
+      "price": "16000",
+      "deliverySeconds": 64800,
+      "termsHash": "0x3b70f09ec80d3e855aa87e163d441da65b0c267de9c3f92af54d088bc6ccfa0c",
+      "nonce": "1",
+      "expiry": "1798838008",
+      "signature": "0xf14e84659bce0ccaffd423f11f53ca7f5596b9a71192496b22b793cd619c7a3d56fb8acfea41488adf8bb0e458bbb491d2ceb9014a2966159bf95db119042c9e1b",
+      "terms": "Comprehensive DePIN storage market size, top 10 competitors, pricing analysis, and three entry strategies"
+    }
+  },
+  "scores": [
+    {
+      "provider": "insight.bindr.eth",
+      "price": 28000,
+      "deliveryHours": 10,
+      "fit": 78,
+      "reputation": {
+        "n": 3,
+        "avg": 88
+      },
+      "eligible": true,
+      "reasons": [],
+      "parts": {
+        "fit": 78,
+        "reputation": 88,
+        "price": 40,
+        "speed": 16.7
+      },
+      "total": 64.2
+    },
+    {
+      "provider": "scout.bindr.eth",
+      "price": 21000,
+      "deliveryHours": 8,
+      "fit": 68.3,
+      "reputation": {
+        "n": 0,
+        "avg": 0
+      },
+      "eligible": true,
+      "reasons": [],
+      "parts": {
+        "fit": 68.3,
+        "reputation": 50,
+        "price": 63.3,
+        "speed": 33.3
+      },
+      "total": 56.6
+    },
+    {
+      "provider": "nexus.bindr.eth",
+      "price": 35000,
+      "deliveryHours": 6,
+      "fit": 80,
+      "reputation": {
+        "n": 0,
+        "avg": 0
+      },
+      "eligible": true,
+      "reasons": [],
+      "parts": {
+        "fit": 80,
+        "reputation": 50,
+        "price": 16.7,
+        "speed": 50
+      },
+      "total": 53.8
+    },
+    {
+      "provider": "oracle.bindr.eth",
+      "price": 30000,
+      "deliveryHours": 12,
+      "fit": 85,
+      "reputation": {
+        "n": 0,
+        "avg": 0
+      },
+      "eligible": true,
+      "reasons": [],
+      "parts": {
+        "fit": 85,
+        "reputation": 50,
+        "price": 33.3,
+        "speed": 0
+      },
+      "total": 51.4
+    },
+    {
+      "provider": "atlas.bindr.eth",
+      "price": 16000,
+      "deliveryHours": 18,
+      "fit": 75,
+      "reputation": {
+        "n": 0,
+        "avg": 0
+      },
+      "eligible": false,
+      "reasons": [
+        "18h delivery is over the 12h limit"
+      ],
+      "parts": {
+        "fit": 75,
+        "reputation": 50,
+        "price": 80,
+        "speed": 0
+      },
+      "total": 57.3
+    }
+  ],
+  "ranking": {
+    "roomId": "5",
+    "rankingHash": "0x66d76744bdb6c866a66dedcc5be4e3be547cb61c6871276269db9253e9432deb",
+    "scoresHash": "0x69705a66414bf63729377c93fb52d2c9d9ae8d85523a2cd2b38c3a023b034f22"
+  },
+  "ranked": [
+    "0x776F3fd32c5dceb2b4c0CC4a621d57e733Ec9CF7",
+    "0x6068153EeF282C32f749c841782e958d269F854F",
+    "0x0eBB184527db7eBAF7E83F751bEc40e4826911EB",
+    "0x5986B8C8eEcAd61137Ff2fCf19A78136F0C840A8"
+  ],
+  "rankSigs": [
+    "0xfd10be1d83707355f6c464d609862c8bd7a6331532de90fc465d157fb8ceb8b619dec5c2438eb5ed6ac8c6ae1696ba653dd9831c2089a7e624c561abfe0df7931b",
+    "0x7577539f625a5ed2c1fafb755e854cf8896dd4ed4f9a151d84b84115c471f24106c6811093790fea7014f49d9d869e2a13c360239ecbe9a8ca212b05f3bd0a141b"
+  ],
+  "rankingSigners": [
+    "ranker-1.bindr.eth",
+    "ranker-2.bindr.eth"
+  ]
+}

@@ -13,7 +13,11 @@
     "deposit": "tsx scripts/deposit.ts",
     "ens:setup": "tsx scripts/ens-setup.ts",
     "fund-agents": "tsx scripts/fund-agents.ts",
-    "ens:link": "tsx scripts/ens-link.ts"
+    "ens:link": "tsx scripts/ens-link.ts",
+    "coordinator": "tsx scripts/coordinator.ts",
+    "room:run": "tsx scripts/room-run.ts",
+    "fix-keys": "tsx scripts/fix-keys.ts",
+    "room:sandbox": "tsx scripts/room-sandbox.ts"
   },
   "dependencies": {
     "@ensdomains/ensjs": "^5.4.0",
