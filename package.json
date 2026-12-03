@@ -9,7 +9,8 @@
     "abi": "tsx scripts/export-abi.ts",
     "deploy:signet": "tsx scripts/deploy.ts",
     "typecheck": "tsc --noEmit",
-    "wallet": "tsx scripts/wallet.ts"
+    "wallet": "tsx scripts/wallet.ts",
+    "deposit": "tsx scripts/deposit.ts"
   },
   "dependencies": {
     "@noble/curves": "^1.9.0",
