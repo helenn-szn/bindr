@@ -12,6 +12,7 @@
  * `npm run deposit` spends from when it moves the BTC into Tachi.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { HDKey } from "@scure/bip32";
 import { mnemonicToSeedSync } from "@scure/bip39";
 import { secp256k1 } from "@noble/curves/secp256k1";
@@ -43,7 +44,7 @@ export function openWallet(mnemonic: string) {
 }
 
 // Run as a script (not when imported by deposit.ts)
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const env = readEnv();
   const isNew = !env.MNEMONIC;
   const mnemonic = env.MNEMONIC ?? WalletAggregator.createNew({ network: "signet", rpc: new BitcoinCoreRpcClient({ url: SIGNET_BTC_RPC }) }).mnemonic;
