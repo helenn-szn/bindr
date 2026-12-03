@@ -17,7 +17,8 @@
     "coordinator": "tsx scripts/coordinator.ts",
     "room:run": "tsx scripts/room-run.ts",
     "fix-keys": "tsx scripts/fix-keys.ts",
-    "room:sandbox": "tsx scripts/room-sandbox.ts"
+    "room:sandbox": "tsx scripts/room-sandbox.ts",
+    "ens:endpoints": "tsx scripts/ens-endpoints.ts"
   },
   "dependencies": {
     "@ensdomains/ensjs": "^5.4.0",
