@@ -3,6 +3,7 @@ import type { Run } from "@/lib/data";
 import { label, short } from "@/lib/fleet";
 import { Tabs } from "./Tabs";
 import { AgentName } from "./Avatar";
+import { MoneyLine } from "./Progress";
 
 const EXPLORER = "https://signet.tachibtcscan.com";
 const n = (v: number | string) => Number(v).toLocaleString("en-US");
@@ -34,7 +35,7 @@ function Kv({ k, children }: { k: string; children: React.ReactNode }) {
   );
 }
 
-export function RoomView({ run }: { run: Run }) {
+export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boolean }) {
   const blocked = run.steps.filter((s) => s.step.startsWith("Attack"));
   const status = roomStatus(run);
   const winner = run.result?.winner;
@@ -42,6 +43,15 @@ export function RoomView({ run }: { run: Run }) {
   const w = run.policy.weights;
 
   const overview = (
+    <div className="stackg">
+    <div className="card" hidden={hideProgress}>
+      <MoneyLine
+        locked={run.policy.maxPrice}
+        paid={status === "Paid" && run.result ? Number(run.result.price) : undefined}
+        to={winner}
+        refunded={status === "Refunded"}
+      />
+    </div>
     <div className="cols">
       <div className="card flush">
         <div className="cardhead">Ranking</div>
@@ -117,6 +127,7 @@ export function RoomView({ run }: { run: Run }) {
           </Kv>
         </div>
       </div>
+    </div>
     </div>
   );
 

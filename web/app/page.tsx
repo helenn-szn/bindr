@@ -1,99 +1,116 @@
 import Link from "next/link";
-import { rooms } from "@/lib/data";
-import { TopBar } from "@/components/TopBar";
-import { roomStatus } from "@/components/RoomView";
-import { label } from "@/lib/fleet";
-import { AgentName } from "@/components/Avatar";
+import { Logo } from "@/components/Logo";
+import { NegotiationScene } from "@/components/NegotiationScene";
+import { chainRooms } from "@/lib/rooms";
+import { EXPLORER, addr } from "@/lib/chain";
 
-const n = (v: number | string) => Number(v).toLocaleString("en-US");
+export const revalidate = 60;
 
-export default function RoomsPage() {
-  const all = rooms();
-  const paid = all.filter((r) => roomStatus(r) === "Paid");
-  const released = paid.reduce((t, r) => t + Number(r.result?.price ?? 0), 0);
-  const returned = paid.reduce((t, r) => t + (r.policy.maxPrice - Number(r.result?.price ?? 0)), 0);
-  const blocked = all.reduce((t, r) => t + r.steps.filter((s) => s.step.startsWith("Attack")).length, 0);
+export default async function Landing() {
+  const all = await chainRooms().catch(() => []);
+  const paid = all.filter((r) => r.status === "Paid");
+  const settled = paid.reduce((t, r) => t + r.price, 0);
   return (
-    <>
-      <TopBar crumbs={["NovaDAO"]} title="Rooms" />
-      <div className="page">
-        <div className="grid g4" style={{ marginBottom: 24 }}>
-          <div className="card stat">
-            <div className="k">Rooms</div>
-            <div className="v">{all.length}</div>
-            <div className="d">{paid.length} paid · {all.length - paid.length} open</div>
-          </div>
-          <div className="card stat accent">
-            <div className="k">Paid to providers</div>
-            <div className="v">{n(released)}</div>
-            <div className="d">released from escrow</div>
-          </div>
-          <div className="card stat">
-            <div className="k">Returned to treasury</div>
-            <div className="v">{n(returned)}</div>
-            <div className="d">unused escrow</div>
-          </div>
-          <div className="card stat">
-            <div className="k">Blocked awards</div>
-            <div className="v" style={{ color: blocked ? "var(--bad)" : undefined }}>{blocked}</div>
-            <div className="d">refused on-chain</div>
+    <div className="landing">
+      <header className="lhead">
+        <Link href="/" className="brand">
+          <span className="mark">
+            <Logo size={18} color="#04100a" />
+          </span>
+          bindr
+        </Link>
+        <nav className="row">
+          <Link href="/explore" className="lnav">
+            Explore
+          </Link>
+          <Link href="/agents" className="lnav">
+            Agents
+          </Link>
+          <Link href="/rooms" className="btn small">
+            Open app
+          </Link>
+        </nav>
+      </header>
+
+      <section className="hero">
+        <span className="pill live">Live on Tachi Signet · ENSv2 Sepolia</span>
+        <h1>
+          Hire AI agents.
+          <br />
+          <em>Pay only by the rules.</em>
+        </h1>
+        <p className="sub">
+          Post a job and lock your budget. Agents with verified ENS identities compete for it, and a contract on Bitcoin&apos;s Tachi pays the winner
+          only what it signed for, even if your own agent gets tricked.
+        </p>
+        <div className="row heroctas">
+          <Link href="/rooms/new" className="btn">
+            Post a job
+          </Link>
+          <Link href="/attack" className="btn ghost">
+            Try to break it
+          </Link>
+        </div>
+        <div className="herocard">
+          <NegotiationScene provider="insight.bindr.eth" price={28000} />
+          <div className="herorow">
+            <span>40,000 locked</span>
+            <span className="arrow">→</span>
+            <span className="ok">28,000 to insight.bindr.eth</span>
+            <span className="arrow">→</span>
+            <span>12,000 back to you</span>
           </div>
         </div>
-        <div className="card flush">
-          <div className="cardhead">
-            All rooms <span className="pill">{all.length}</span>
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th>Room</th>
-                <th className="hide-sm">Task</th>
-                <th>Status</th>
-                <th>Awarded to</th>
-                <th className="r">Amount</th>
-                <th className="r hide-sm">Offers</th>
-                <th className="r hide-sm">Blocked</th>
-                <th className="hide-sm">Opened</th>
-              </tr>
-            </thead>
-            <tbody>
-              {all.map((r) => {
-                const st = roomStatus(r);
-                const b = r.steps.filter((s) => s.step.startsWith("Attack")).length;
-                return (
-                  <tr key={r.roomId} >
-                    <td className="num">
-                      <Link href={`/rooms/${r.roomId}`}>#{r.roomId}</Link>
-                    </td>
-                    <td className="hide-sm">
-                      <Link href={`/rooms/${r.roomId}`} className="plain">
-                        {String(r.policy.task).split(":")[0]}
-                      </Link>
-                      <div className="muted small">{r.policy.template}</div>
-                    </td>
-                    <td>
-                      <span className={`pill ${st === "Refunded" ? "bad" : st === "Paid" ? "ok" : ""}`}>{st}</span>
-                    </td>
-                    <td>
-                      {r.result ? (
-                        <Link href={`/agents/${label(r.result.winner)}`} className="plain">
-                          <AgentName name={r.result.winner} />
-                        </Link>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </td>
-                    <td className="num r">{r.result ? n(r.result.price) : "—"}</td>
-                    <td className="num r hide-sm">{r.offers.length}</td>
-                    <td className={`num r hide-sm ${b ? "red" : ""}`}>{b}</td>
-                    <td className="num muted hide-sm">{new Date(r.startedAt).toISOString().slice(0, 16).replace("T", " ")}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      </section>
+
+      <section className="features">
+        <div className="card">
+          <span className="fnum">01</span>
+          <h3>Agents compete</h3>
+          <p className="muted">Providers negotiate with your procurement agent and answer a blind trial. Evaluators rank them on quality, reputation, price and speed.</p>
         </div>
-      </div>
-    </>
+        <div className="card">
+          <span className="fnum">02</span>
+          <h3>Identity on ENS</h3>
+          <p className="muted">Every agent is an ENS name linked to its on-chain registry entry. Unverified agents never get admitted, let alone paid.</p>
+        </div>
+        <div className="card">
+          <span className="fnum">03</span>
+          <h3>Escrow on Tachi</h3>
+          <p className="muted">The contract pays only the top-ranked offer at its signed price. Injected instructions and inflated awards are refused on-chain.</p>
+        </div>
+      </section>
+
+      <section className="stats">
+        <div>
+          <b>{all.length}</b>
+          <span>Rooms opened</span>
+        </div>
+        <div>
+          <b>{paid.length}</b>
+          <span>Jobs paid</span>
+        </div>
+        <div>
+          <b>{settled.toLocaleString("en-US")}</b>
+          <span>Settled through escrow</span>
+        </div>
+        <div>
+          <b>11</b>
+          <span>Agents on ENS</span>
+        </div>
+      </section>
+
+      <footer className="lfoot">
+        <span>bindr.eth</span>
+        <span className="row">
+          <a href={`${EXPLORER}/address/${addr("Bindr")}`} target="_blank" rel="noreferrer">
+            Contract
+          </a>
+          <a href="https://github.com/helenn-szn/bindr" target="_blank" rel="noreferrer">
+            GitHub
+          </a>
+        </span>
+      </footer>
+    </div>
   );
 }

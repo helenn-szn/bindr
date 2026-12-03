@@ -2,6 +2,7 @@
 .env
 .env.*
 .tachi-deposit.json
+vercel-env.txt
 
 # dependencies and build output
 node_modules/

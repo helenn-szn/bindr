@@ -1,0 +1,93 @@
+import "server-only";
+import { schnorr } from "@noble/curves/secp256k1";
+import {
+  TachiClient,
+  buildCallTx,
+  evmAddressFromPubKey,
+  evmTxHash,
+  maxGasFeeSats,
+  signEVMTx,
+  MAX_GAS_PER_EVM_CALL,
+  type EVMReceipt,
+} from "@tachibtc/tachi-sdk-ts";
+import { TACHI_RPC, EXPLORER } from "../chain";
+
+const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
+export type Sent = EVMReceipt & { hash: string; url: string };
+
+/** One Tachi key: reads, chain clock, and signed calls paid in sats from its VTXOs. */
+export class TachiKey {
+  readonly client = new TachiClient({ baseUrl: TACHI_RPC });
+  readonly owner: string;
+  readonly address: `0x${string}`;
+  #key: Uint8Array;
+
+  constructor(keyHex: string) {
+    this.#key = Uint8Array.from(Buffer.from(keyHex.replace(/^0x/, ""), "hex"));
+    this.owner = hex(schnorr.getPublicKey(this.#key));
+    this.address = evmAddressFromPubKey(this.owner) as `0x${string}`;
+  }
+
+  async sats() {
+    const { vtxos } = await this.client.getAddressVtxos(this.owner);
+    return vtxos.filter((v) => !v.spent && !v.locked).reduce((t, v) => t + BigInt(v.amount), 0n);
+  }
+
+  async chainTime(): Promise<bigint> {
+    const r = await this.client.evmCall({ from: this.address, data: "0x425f5260205ff3" });
+    const h = (r.return_data ?? "").replace(/^0x/, "");
+    if (r.status === 1 && h.length >= 2) return BigInt("0x" + h);
+    return BigInt(Math.floor(Date.now() / 1000));
+  }
+
+  async send(to: string, data: string, opts: { expectRevert?: boolean } = {}): Promise<Sent> {
+    let sim = await this.client.evmCall({ from: this.address, to, data });
+    for (let i = 0; i < 3 && sim.status !== 1 && !opts.expectRevert; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      sim = await this.client.evmCall({ from: this.address, to, data });
+    }
+    if (sim.status !== 1 && !opts.expectRevert) {
+      const e = new Error(`would fail: ${sim.error ?? ""} ${sim.return_data ?? ""}`) as Error & { returnData?: string };
+      e.returnData = sim.return_data;
+      throw e;
+    }
+    let gasLimit = BigInt(Math.ceil(Math.max(sim.gas_used, 30_000) * 1.2));
+    if (gasLimit > MAX_GAS_PER_EVM_CALL) gasLimit = MAX_GAS_PER_EVM_CALL;
+    const fee = maxGasFeeSats({ gasLimit, gasPrice: 1n });
+    const { vtxos } = await this.client.getAddressVtxos(this.owner);
+    const free = vtxos.filter((v) => !v.spent && !v.locked).sort((a, b) => b.amount - a.amount);
+    const inputs: string[] = [];
+    let have = 0n;
+    for (const v of free) {
+      if (have >= fee) break;
+      inputs.push(v.id);
+      have += BigInt(v.amount);
+    }
+    if (have < fee) throw new Error(`${this.address} is out of Tachi gas`);
+    const tx = buildCallTx({
+      inputs,
+      outputs: have > fee ? [{ owner: this.owner, amount: have - fee }] : [],
+      pubKey: this.owner,
+      nonce: await this.client.getEvmNonce(this.owner),
+      gasLimit,
+      gasPrice: 1n,
+      to,
+      data,
+    });
+    const signed = await signEVMTx(tx, (h) => schnorr.sign(h, this.#key));
+    await this.client.sendEvmTx(signed);
+    const hash = await evmTxHash(signed);
+    for (let waited = 0; ; waited += 1500) {
+      try {
+        const r = await this.client.getEvmReceipt(hash);
+        const out = { ...r, hash, url: `${EXPLORER}/tx/${hash}` };
+        if (r.status !== 1 && !opts.expectRevert) throw Object.assign(new Error(`transaction failed: ${r.error ?? ""}`), { receipt: out });
+        return out;
+      } catch (e) {
+        if ((e as { receipt?: unknown }).receipt) throw e;
+        if (waited > 45_000) throw e;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+  }
+}

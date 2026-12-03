@@ -36,6 +36,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     });
   };
 
+  if (path === "/") return <>{children}</>; // the landing page has no sidebar
+
   return (
     <ShellCtx.Provider value={{ collapsed, mobileOpen, toggle, close: () => setMobileOpen(false) }}>
       <div className={`shell ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mopen" : ""}`}>

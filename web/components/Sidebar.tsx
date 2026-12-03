@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "./Logo";
-import { IconAgents, IconClose, IconRooms, IconShield } from "./Icons";
+import { IconAgents, IconClose, IconCompass, IconPlus, IconRooms, IconShield } from "./Icons";
 import { useShell } from "./Shell";
 
 export function Sidebar() {
@@ -17,7 +17,7 @@ export function Sidebar() {
   return (
     <aside className="side" aria-label="Main navigation">
       <div className="brandrow">
-        <Link href="/" className="brand">
+        <Link href="/rooms" className="brand">
           <span className="mark">
             <Logo size={18} color="#04100a" />
           </span>
@@ -27,9 +27,13 @@ export function Sidebar() {
           <IconClose />
         </button>
       </div>
+      <Link href="/rooms/new" className="newbtn" title="New Room">
+        <IconPlus />
+        <span className="txt">New Room</span>
+      </Link>
       <nav className="navgroup">
-        <div className="navlabel txt">Workspace</div>
-        {item("/", "Rooms", <IconRooms />, (p) => p === "/" || p.startsWith("/rooms"))}
+        {item("/rooms", "My Rooms", <IconRooms />, (p) => p === "/rooms" || p.startsWith("/rooms/live"))}
+        {item("/explore", "Explore", <IconCompass />, (p) => p.startsWith("/explore") || (/^\/rooms\/\d+/.test(p)))}
         {item("/agents", "Agents", <IconAgents />, (p) => p.startsWith("/agents"))}
       </nav>
       <nav className="navgroup">
@@ -38,9 +42,7 @@ export function Sidebar() {
       </nav>
       <div className="sidefoot">
         <div className="org">
-          <span className="avatar sm">N</span>
           <span className="txt">
-            NovaDAO
             <span className="nets">
               <span className="dot" /> Tachi Signet <span className="dot blue" /> ENS
             </span>

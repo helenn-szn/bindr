@@ -19,10 +19,14 @@ if (existsSync(runs)) {
 }
 console.log("synced data");
 
-// Local dev only: give the dashboard the sandbox buyer key from the root .env (never committed).
+// Local dev only: give the dashboard its server keys from the root project (never committed).
 import { readFileSync, writeFileSync } from "node:fs";
-const rootEnv = new URL(".env", root);
-if (existsSync(rootEnv)) {
-  const line = readFileSync(rootEnv, "utf8").split(/\r?\n/).find((l) => l.startsWith("SANDBOX_BUYER_KEY="));
-  if (line) writeFileSync(new URL("../.env.local", import.meta.url), line.trim() + "\n");
+const lines = [];
+for (const file of [".env", "vercel-env.txt"]) {
+  const f = new URL(file, root);
+  if (!existsSync(f)) continue;
+  for (const l of readFileSync(f, "utf8").split(/\r?\n/)) {
+    if (/^(SANDBOX_BUYER_KEY|GROQ_API_KEY|AGENT_KEYS)=/.test(l)) lines.push(l.trim());
+  }
 }
+if (lines.length) writeFileSync(new URL("../.env.local", import.meta.url), lines.join("\n") + "\n");

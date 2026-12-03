@@ -1,0 +1,60 @@
+import type { Abi } from "viem";
+import { addr, tachiCall } from "./chain";
+import { agents, bindrAbi, rooms as runs, sandbox } from "./data";
+
+export const STATUS = ["None", "Open", "Awarded", "Delivered", "Paid", "Refunded"] as const;
+export type ChainRoom = {
+  id: string;
+  status: (typeof STATUS)[number];
+  buyer: string;
+  winner: string | null;
+  winnerName: string | null;
+  price: number;
+  maxPrice: number;
+  minPrice: number;
+  maxDeliveryHours: number;
+  task: string | null;
+  sandbox: boolean;
+};
+
+export function nameOf(address?: string | null) {
+  if (!address || /^0x0+$/.test(address)) return null;
+  const hit = Object.values(agents()).find((a) => a.address.toLowerCase() === address.toLowerCase());
+  return hit?.name ?? null;
+}
+
+type RawRoom = {
+  cfg: { buyer: string; minPrice: bigint; maxPrice: bigint; maxDeliverySeconds: number };
+  status: number;
+  winner: string;
+  price: bigint;
+};
+
+export async function chainRoom(id: number): Promise<ChainRoom | null> {
+  try {
+    const r = await tachiCall<RawRoom>(addr("Bindr"), bindrAbi() as Abi, "room", [BigInt(id)]);
+    const run = runs().find((x) => Number(x.roomId) === id);
+    const winner = /^0x0+$/.test(r.winner) ? null : r.winner;
+    return {
+      id: String(id),
+      status: STATUS[r.status] ?? "None",
+      buyer: r.cfg.buyer,
+      winner,
+      winnerName: nameOf(winner),
+      price: Number(r.price),
+      maxPrice: Number(r.cfg.maxPrice),
+      minPrice: Number(r.cfg.minPrice),
+      maxDeliveryHours: r.cfg.maxDeliverySeconds / 3600,
+      task: run ? String(run.policy.task) : null,
+      sandbox: sandbox()?.roomId === String(id),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function chainRooms(): Promise<ChainRoom[]> {
+  const count = Number(await tachiCall<bigint>(addr("Bindr"), bindrAbi() as Abi, "roomCount"));
+  const ids = Array.from({ length: count }, (_, i) => count - i);
+  return (await Promise.all(ids.map(chainRoom))).filter((r): r is ChainRoom => !!r);
+}

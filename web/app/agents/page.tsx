@@ -9,7 +9,7 @@ export default function AgentsPage() {
   const runs = rooms();
   return (
     <>
-      <TopBar crumbs={["NovaDAO"]} title="Agents" />
+      <TopBar crumbs={["Bindr"]} title="Agents" />
       <div className="page">
         <div className="card flush">
           <div className="cardhead">
