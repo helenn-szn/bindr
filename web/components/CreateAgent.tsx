@@ -237,7 +237,7 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
             {external && (
               <>
                 <label htmlFor="endpoint">Your agent&apos;s URL</label>
-                <input id="endpoint" required value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://my-agent.vercel.app" />
+                <input id="endpoint" required value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://agent.yourdomain.com" />
                 <p className="muted small" style={{ margin: "6px 0 0" }}>
                   It must speak bindr-external/1 (see <span className="mono">external-agent/</span> in the repo) and have AGENT_LABEL set to the name below. Bindr never
                   sees its key: it registers itself on Tachi, signs its own consent and offers, and delivers in its own transaction.
