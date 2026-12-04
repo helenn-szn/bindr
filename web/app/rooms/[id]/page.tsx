@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { chainRoom } from "@/lib/rooms";
 import { MoneyLine } from "@/components/Progress";
 import { label } from "@/lib/fleet";
+import { LocalReport } from "@/components/LocalReport";
 
 export const revalidate = 30;
 export const dynamicParams = true;
@@ -22,7 +23,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
     return (
       <>
         <TopBar crumbs={["Marketplace", `#${run.roomId}`]} title={String(run.policy.task).split(":")[0]}>
-          <span className={`pill ${st === "Refunded" ? "bad" : st === "Paid" ? "ok" : "live"}`}>{st}</span>
+          <span className={`pill hide-sm-pill ${st === "Refunded" ? "bad" : st === "Paid" ? "ok" : "live"}`}>{st}</span>
         </TopBar>
         <div className="page">
           <RoomView run={run} />
@@ -36,9 +37,9 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   return (
     <>
       <TopBar crumbs={["Marketplace", `#${r.id}`]} title={r.sandbox ? "Attack Lab sandbox" : `Room #${r.id}`}>
-        <span className={`pill ${r.status === "Paid" ? "ok" : r.status === "Refunded" ? "bad" : "live"}`}>{r.status}</span>
+        <span className={`pill hide-sm-pill ${r.status === "Paid" ? "ok" : r.status === "Refunded" ? "bad" : "live"}`}>{r.status}</span>
       </TopBar>
-      <div className="page narrow">
+      <div className="page narrow stackg">
         <div className="card">
           <MoneyLine
             locked={r.maxPrice}
@@ -66,6 +67,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
             </p>
           )}
         </div>
+        {["Delivered", "Paid", "Refunded"].includes(r.status) && <LocalReport roomId={r.id} onChainHash={r.deliveryHash} winner={r.winnerName} task={r.task} />}
       </div>
     </>
   );

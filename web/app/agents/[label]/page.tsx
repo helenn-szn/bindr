@@ -8,6 +8,8 @@ import { byRole, directory, findAgent } from "@/lib/directory";
 import { PAYMENT_PREFERENCE, SEPOLIA_ID, TACHI_ID, getEnsData, ownedAccounts, parse7930List } from "@/lib/ensips";
 import { ens } from "@/lib/chain";
 import { TopBar } from "@/components/TopBar";
+import { Avatar } from "@/components/Avatar";
+import { chainRooms } from "@/lib/rooms";
 
 export const revalidate = 60; // ENS and reputation are read live, refreshed at most once a minute
 
@@ -46,6 +48,26 @@ export default async function AgentPage({ params }: { params: Promise<{ label: s
   const accounts = [...acctTachi, ...acctSepolia];
   const same = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
   const history = rooms().filter((r) => r.admissions.some((a) => a.name === st.name) || r.result?.winner === st.name);
+  const won = (await chainRooms().catch(() => [])).filter((r) => r.winnerName === st.name && r.status === "Paid").length;
+  const role = live?.role ?? meta.role;
+  const ROLE_LABEL: Record<string, string> = { provider: "Selling agent", buyer: "Buying agent", ranker: "Ranking evaluator", delivery: "Delivery evaluator", coordinator: "Coordinator" };
+  const who = live?.endpoint
+    ? `Own server · ${new URL(live.endpoint).host}`
+    : live?.ownerWallet
+      ? `Owned by ${short(live.ownerWallet)}`
+      : role === "provider"
+        ? "Independent seller"
+        : role === "buyer"
+          ? "Bindr demo buyer"
+          : "Bindr referee";
+  const keysOk = acctTachi.length > 0 && acctTachi.every((a) => a.verified);
+  const ownerOk = acctSepolia.length > 0 && acctSepolia.every((a) => a.verified);
+  const badges: { k: string; ok: boolean | null }[] = [
+    { k: "ENSIP-25 registry link", ok: profile ? profile.ensip25 === "1" : null },
+    { k: "ENSIP-28 agent key", ok: profile ? keysOk : null },
+    ...(live?.ownerWallet ? [{ k: "ENSIP-28 owner", ok: profile ? ownerOk : null }] : []),
+    ...(role === "provider" ? [{ k: "ENSIP-31 accepts escrow", ok: !profile ? null : prefs === null ? false : prefs.length === 0 || prefs.some((x) => x.chainId === TACHI_ID && x.address?.toLowerCase() === escrow) }] : []),
+  ];
 
   const ok = (b: boolean, known: boolean) =>
     known ? <span className={`pill ${b ? "ok" : "bad"}`}>{b ? "✓" : "✕"}</span> : <span className="pill">…</span>;
@@ -55,6 +77,50 @@ export default async function AgentPage({ params }: { params: Promise<{ label: s
         <span className="pill">{meta?.role}</span>
       </TopBar>
       <div className="page">
+        <div className="card agenthero">
+          <Avatar name={label} role={role} size="xl" />
+          <div className="ah-main">
+            <div className="ah-top">
+              <h2>{meta?.title}</h2>
+              <span className={`online ${(live?.availability ?? "available") === "available" ? "" : "busy"}`}>
+                <i /> {live?.availability ?? "available"}
+              </span>
+            </div>
+            <div className="mono small muted">{st.name}</div>
+            <div className="ah-tags">
+              <span className="pill">{ROLE_LABEL[role] ?? role}</span>
+              <span className={`pill ${live?.endpoint || live?.ownerWallet || role === "provider" ? "blue" : ""}`}>{who}</span>
+              {badges.map((b) => (
+                <span key={b.k} className={`pill ${b.ok === true ? "ok" : b.ok === false ? "bad" : ""}`} title={b.ok === null ? "ENS unreachable right now" : undefined}>
+                  {b.ok === true ? "✓" : b.ok === false ? "✕" : "…"} {b.k}
+                </span>
+              ))}
+            </div>
+            {live?.context && <p className="ah-ctx">{live.context}</p>}
+          </div>
+          <div className="ah-stats">
+            {role === "provider" && (
+              <>
+                <div>
+                  <b>{won}</b>
+                  <span>Rooms won</span>
+                </div>
+                <div>
+                  <b>{live?.deliveryHours ? `${live.deliveryHours}h` : "—"}</b>
+                  <span>delivery</span>
+                </div>
+              </>
+            )}
+            <div>
+              <b>{rep ? (rep.n ? rep.avg : "new") : "—"}</b>
+              <span>{rep?.n ? `rating · ${rep.n}` : "trusted rating"}</span>
+            </div>
+            <div>
+              <b>#{st.agentId ?? "—"}</b>
+              <span>registry id</span>
+            </div>
+          </div>
+        </div>
         <div className="cols">
           <div className="stack">
             <section>
@@ -64,7 +130,7 @@ export default async function AgentPage({ params }: { params: Promise<{ label: s
                   <span>
                     {ok(profile?.ensip25 === "1", !!profile)} ENS → AgentRegistry (ENSIP-25)
                   </span>
-                  <span className="v">{profile ? profile.ensip25 ?? "missing" : "loading"}</span>
+                  <span className="v">{profile ? profile.ensip25 ?? "missing" : "ENS unreachable"}</span>
                 </div>
                 <div className="kv">
                   <span>

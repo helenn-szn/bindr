@@ -17,6 +17,8 @@ export type ChainRoom = {
   maxDeliveryHours: number;
   task: string | null;
   sandbox: boolean;
+  /** keccak256 of the delivered report, once the winner delivers. */
+  deliveryHash: string | null;
 };
 
 export function nameOf(address?: string | null) {
@@ -30,6 +32,7 @@ type RawRoom = {
   status: number;
   winner: string;
   price: bigint;
+  deliveryHash: string;
 };
 
 export async function chainRoom(id: number, dir?: Directory | null): Promise<ChainRoom | null> {
@@ -50,6 +53,7 @@ export async function chainRoom(id: number, dir?: Directory | null): Promise<Cha
       maxDeliveryHours: r.cfg.maxDeliverySeconds / 3600,
       task: run ? String(run.policy.task) : null,
       sandbox: sandbox()?.roomId === String(id),
+      deliveryHash: r.deliveryHash && !/^0x0+$/.test(r.deliveryHash) ? r.deliveryHash : null,
     };
   } catch {
     return null;

@@ -5,6 +5,8 @@ import { Tabs } from "./Tabs";
 import { AgentName, Avatar } from "./Avatar";
 import { MoneyLine } from "./Progress";
 import { ProofCard, WatchtowerCard } from "./ProofCard";
+import { Report, ReportActions } from "./Report";
+import { PHASES, RoomTimeline, phaseOf } from "./RoomTimeline";
 
 const EXPLORER = "https://signet.tachibtcscan.com";
 const n = (v: number | string) => Number(v).toLocaleString("en-US");
@@ -46,6 +48,32 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
 
   const overview = (
     <div className="stackg">
+    {run.report && (
+      <div className="card reportready">
+        <span className="rr-icon" aria-hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+            <path d="M14 3v5h5M9 13h6M9 17h4" />
+          </svg>
+        </span>
+        <div className="rr-text">
+          <b>{status === "Refunded" ? "Report delivered, then rejected" : "Your report is ready"}</b>
+          <span className="small muted">
+            Delivered by {winner}
+            {run.deliveryVerdict ? ` · ${run.deliveryVerdict.approve ? "approved" : "rejected"} by the delivery evaluator` : ""}
+          </span>
+        </div>
+        <div className="row rr-actions">
+          <a href="#delivery" className="btn small ghost">
+            Read it
+          </a>
+          <ReportActions report={run.report} roomId={run.roomId} winner={winner} task={String(run.policy.task ?? "")} compact />
+        </div>
+      </div>
+    )}
+    <div className="card rtlcard">
+      <RoomTimeline run={run} />
+    </div>
     <div className="card winnercard" hidden={hideProgress}>
       {winner && (
         <div className="winrow">
@@ -116,15 +144,19 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
       </div>
       <div className="rail">
         <div className="card">
-          <Kv k="Status">
-            <span className={`pill ${status === "Refunded" ? "bad" : "ok"}`}>{status}</span>
-          </Kv>
+          <span className="cardtitle">The deal</span>
           <Kv k="Awarded to">{winner ? <Link href={`/agents/${label(winner)}`}>{winner}</Link> : "—"}</Kv>
           <Kv k="Amount">{run.result ? n(run.result.price) : "—"}</Kv>
           <Kv k="Escrow">{n(run.policy.maxPrice)}</Kv>
-          <Kv k="Returned to treasury">{run.result ? n(run.policy.maxPrice - Number(run.result.price)) : "—"}</Kv>
+          <Kv k={(run as Run & { owner?: string }).owner ? "Back to you" : "Back to the treasury"}>{run.result ? n(run.policy.maxPrice - Number(run.result.price)) : "—"}</Kv>
           <Kv k="Blocked awards">
-            <span className={blocked.length ? "red" : ""}>{blocked.length}</span>
+            {blocked.length ? (
+              <a href="#security" className="red">
+                {blocked.length} →
+              </a>
+            ) : (
+              "0"
+            )}
           </Kv>
         </div>
         <ProofCard txUrl={settlement?.tx} label={status === "Refunded" ? "Refund" : "Payout"} />
@@ -259,10 +291,10 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
         const last = [...thread].reverse().find((m) => m.price);
         const flagged = thread.some((m) => run.injection && m.text === run.injection.message);
         return (
-          <details key={p} className="line">
+          <details key={p} className={`line thread ${flagged ? "flagged" : ""}`} open>
             <summary>
               <span>
-                <AgentName name={p} /> {flagged && <span className="pill bad">flagged</span>}
+                <AgentName name={p} /> {flagged && <span className="pill bad">prompt injection</span>}
               </span>
               <span className="mono muted">
                 {thread.length} msgs{last ? ` · last ${n(last.price!)} / ${last.hours}h` : ""}
@@ -382,33 +414,39 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
         <tbody>
           {run.steps.map((s, i) => {
             const fail = !s.ok && !!s.rules?.length;
-            return (
-              <tr key={i}>
+            const phase = phaseOf(s.step);
+            const head = i === 0 || phaseOf(run.steps[i - 1].step) !== phase;
+            const sats = /pays ([\d,]+) sats/.exec(s.step)?.[1];
+            return [
+              head ? (
+                <tr key={`h${i}`} className="phasehead">
+                  <td colSpan={4}>{PHASES.find((p) => p.id === phase)?.label}</td>
+                </tr>
+              ) : null,
+              <tr key={i} className={fail ? "attackrow" : ""}>
                 <td>
-                  <span className={`sq ${fail ? "bad" : ""}`} />
+                  <span className={`sq ${fail ? "bad" : !s.ok ? "warn" : ""}`} />
                   {s.step}
+                  {sats && <span className="satchip">x402 · {sats} sats</span>}
+                  {fail && s.rules?.length ? <div className="small red" style={{ marginLeft: 18 }}>Rejected: {s.rules.join("; ")}</div> : null}
                 </td>
                 <td className="muted small">{s.actor}</td>
                 <td className="num r">{s.gas ? n(s.gas) : "—"}</td>
                 <td>
                   <Tx url={s.tx} fail={fail} />
                 </td>
-              </tr>
-            );
+              </tr>,
+            ];
           })}
         </tbody>
       </table>
     </div>
   );
 
+  const task = String(run.policy.task ?? "");
   const delivery = run.report ? (
     <div className="cols">
-      <div className="card flush">
-        <div className="cardhead">Report · {winner}</div>
-        <div style={{ padding: 20 }}>
-          <pre className="report">{run.report}</pre>
-        </div>
-      </div>
+      <Report report={run.report} roomId={run.roomId} winner={winner} task={task} />
       <div className="rail">
         <div className="card">
           <Kv k="Delivered by">{winner}</Kv>

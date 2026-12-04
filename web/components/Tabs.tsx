@@ -4,8 +4,14 @@ import { useEffect, useState } from "react";
 export function Tabs({ tabs }: { tabs: { id: string; label: string; count?: number; content: React.ReactNode }[] }) {
   const [active, setActive] = useState(tabs[0].id);
   useEffect(() => {
-    const h = window.location.hash.slice(1);
-    if (tabs.some((t) => t.id === h)) setActive(h);
+    // Links like href="#delivery" switch tabs, on load and later.
+    const sync = () => {
+      const h = window.location.hash.slice(1);
+      if (tabs.some((t) => t.id === h)) setActive(h);
+    };
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
   }, [tabs]);
   const pick = (id: string) => {
     setActive(id);
