@@ -31,7 +31,8 @@ import { DOMAIN, TYPES, type AdmissionMsg, type OfferMsg } from "./eip712";
 import { checks as admissionChecks, discover, profileJson, type Profile } from "./coordinator";
 import { DEFAULT_POLICY, canonical, hashJson, rank, type Policy, type Scored } from "./policy";
 import { DATA_SERVICE, answersFrom, compare, datasetHash, deliverable, describe, parseCsv, run, type DataSpec } from "../services/data";
-import { CARELESS, buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
+import { SOFTWARE_SERVICE, codeFrom, deliverable as softDeliverable, describe as softDescribe, failures, passed, publicSpec, runTests, specHash, type SoftwareSpec } from "../services/software";
+import { CARELESS, writeCode, buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
 
 const bindrAbi = bAbi() as Abi;
 const registryAbi = rAbi() as Abi;
@@ -126,6 +127,10 @@ const specOf = (job: Job): DataSpec | null => (job.policy.data && job.dataCsv ? 
 /** A data seller's trial: its own tool on the first 12 rows, answers as JSON. */
 export const dataTrial = (spec: DataSpec, seller: string) =>
   `Ran the questions on a 12-row sample. ${JSON.stringify(run(spec, { sample: 12, careless: CARELESS.has(seller) }))}`;
+const softOf = (job: Job): SoftwareSpec | null => (job.policy.service === SOFTWARE_SERVICE && job.software ? job.software : null);
+/** A software seller's trial: the code itself, written against the visible tests. */
+export const softwareTrial = async (spec: SoftwareSpec, p: { name: string; context?: string }) =>
+  "```js\n" + (await writeCode(publicSpec(spec), p, spec.tests.length - publicSpec(spec).tests.length)) + "\n```";
 const signersOf = (job: Job) => staffOf(job).rankers.slice(0, job.policy.rankQuorum ?? 2);
 
 export const STAGES = ["open", "admit", "negotiate", "trial", "rank", "award", "deliver", "verify", "rate", "done"] as const;
@@ -154,6 +159,8 @@ export interface NewRoom {
   service?: string;
   /** Data processing: the dataset and the questions to answer. */
   data?: DataSpec;
+  /** Software: the function to write and its tests (some hidden from sellers). */
+  software?: SoftwareSpec;
 }
 
 export const PRIORITIES: Record<NewRoom["priority"], { label: string; weights: Policy["weights"] }> = {
@@ -181,6 +188,8 @@ export interface Job {
   buyerFunded?: boolean;
   /** Data processing: the dataset itself (its hash is in the policy). */
   dataCsv?: string;
+  /** Software: the full spec, hidden tests included (only its hash is in the policy; sellers never see hidden tests). */
+  software?: SoftwareSpec;
   awardTx?: string;
   roomId?: string;
   config?: Record<string, string | number>;
@@ -244,9 +253,12 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
         deliveryQuorum: rules.deliveryQuorum,
       }
     : {};
-  const service = input.service === DATA_SERVICE ? DATA_SERVICE : "market-research";
+  const service = input.service === DATA_SERVICE || input.service === SOFTWARE_SERVICE ? input.service : "market-research";
   const spec = service === DATA_SERVICE ? input.data : undefined;
-  const task = spec
+  const soft = service === SOFTWARE_SERVICE ? input.software : undefined;
+  const task = soft
+    ? softDescribe(soft)
+    : spec
     ? `Data processing on ${spec.name} (${parseCsv(spec.csv).rows.length} rows): ${spec.queries.map((q, i) => `${i + 1}) ${describe(q)}`).join("; ")}. Deliver exact answers as JSON.`
     : input.task.trim().slice(0, 400) || DEFAULT_POLICY.task;
   const policy: Policy = {
@@ -254,6 +266,7 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
     ...fromEns,
     service,
     ...(spec ? { data: { name: spec.name, rows: parseCsv(spec.csv).rows.length, datasetHash: datasetHash(spec.csv), queries: spec.queries } } : {}),
+    ...(soft ? { software: { fn: soft.fn, tests: soft.tests.length, hidden: soft.tests.filter((t) => t.hidden).length, specHash: specHash(soft) } } : {}),
     template: rules ? `${rules.id}@${rules.version} (${rules.key} on ${ROOT}) · ${input.priority}` : `built-in default · ${input.priority}`,
     dao: "Bindr user",
     vote: "created on bindr dashboard",
@@ -276,6 +289,7 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
     owner: input.owner && isAddress(input.owner) ? (input.owner as Address) : undefined,
     buyerChoice: input.buyer || undefined,
     dataCsv: spec?.csv,
+    software: soft,
     startedAt: new Date().toISOString(),
     steps: [],
     providers: [],
@@ -568,7 +582,8 @@ type TrialPay = { sats: string; requestId?: string; ticket?: string; requestUrl?
 async function paidTrial(job: Job, p: ProviderProfile): Promise<string> {
   const url = p.endpoint ? `${p.endpoint}/api/trial` : `${appUrl()}/api/agents/${label(p.name)}/trial`;
   const spec = specOf(job);
-  const body = JSON.stringify({ roomId: job.roomId, task: job.policy.task, ...(spec ? { data: spec } : {}) });
+  const sw = softOf(job);
+  const body = JSON.stringify({ roomId: job.roomId, task: job.policy.task, ...(spec ? { data: spec } : {}), ...(sw ? { software: publicSpec(sw), hidden: sw.tests.length - publicSpec(sw).tests.length } : {}) });
   const pays = ((job as Job & { trialPays?: Record<string, TrialPay> }).trialPays ??= {});
   let tp = pays[p.name];
   if (!tp?.payTx) {
@@ -625,7 +640,8 @@ async function stepTrial(job: Job) {
     } else {
       job.steps.push({ step: `x402 trial with ${p.name} didn't complete (${String((e as Error).message).slice(0, 120)}); scored on an unpaid trial instead`, actor: staffOf(job).buyer, ok: false });
       const spec = specOf(job);
-      job.trials[p.name] = spec ? dataTrial(spec, p.name) : await trial(job.policy, p);
+      const sw = softOf(job);
+      job.trials[p.name] = sw ? await softwareTrial(sw, p) : spec ? dataTrial(spec, p.name) : await trial(job.policy, p);
     }
   }
   job.cursor++;
@@ -653,6 +669,16 @@ async function stepRank(job: Job) {
     );
     perEvaluator = Object.fromEntries(staffOf(job).rankers.map((e) => [e, { ...fit }]));
     job.steps.push({ step: `Evaluators re-ran the 12-row sample: ${Object.entries(fit).map(([n, f]) => `${label(n)} ${f === 100 ? "all correct" : `${(100 - f) / 25} wrong`}`).join(", ")}`, actor: staffOf(job).rankers.join(", "), ok: true });
+  } else if (softOf(job)) {
+    // Software trials are scored by running them: the share of visible tests each seller's code passes, in the sandbox.
+    const sw = publicSpec(softOf(job)!);
+    fit = {};
+    for (const [n, a] of answers) {
+      const res = await runTests(codeFrom(a), sw.fn, sw.tests);
+      fit[n] = Math.max(10, Math.round((100 * passed(res)) / Math.max(1, res.length)));
+    }
+    perEvaluator = Object.fromEntries(staffOf(job).rankers.map((e) => [e, { ...fit }]));
+    job.steps.push({ step: `Evaluators ran each seller's code on the ${sw.tests.length} visible tests in a sandbox: ${Object.entries(fit).map(([n, f]) => `${label(n)} ${f}%`).join(", ")}`, actor: staffOf(job).rankers.join(", "), ok: true });
   } else ({ fit, perEvaluator } = await scoreTrials(answers, staffOf(job).rankers));
   job.trialScores = perEvaluator;
   const roomId = BigInt(job.roomId!);
@@ -775,7 +801,12 @@ async function stepDeliver(job: Job) {
     return;
   }
   const dspec = specOf(job);
-  job.report = dspec ? deliverable(dspec, run(dspec, { careless: CARELESS.has(top) }), top) : await writeReport(job.policy, p, o.terms);
+  const dsoft = softOf(job);
+  if (dsoft) {
+    const code = codeFrom(job.trials[top] ?? (await softwareTrial(dsoft, p)));
+    const pub = publicSpec(dsoft);
+    job.report = softDeliverable(dsoft, code, top, await runTests(code, pub.fn, pub.tests));
+  } else job.report = dspec ? deliverable(dspec, run(dspec, { careless: CARELESS.has(top) }), top) : await writeReport(job.policy, p, o.terms);
   const s = await agent(label(top)).tachi.send(addr("Bindr"), data("deliver", [BigInt(job.roomId!), keccak256(stringToHex(job.report))]));
   job.steps.push({ step: `${top} delivers (report hash on-chain)`, actor: top, ok: true, tx: s.url, gas: s.gas_used });
   job.stage = "verify";
@@ -786,7 +817,15 @@ async function stepVerify(job: Job) {
   const o = job.offers.find((x) => x.name === top)!;
   const vspec = specOf(job);
   let v: { approve: boolean; reason: string };
-  if (vspec) {
+  const vsoft = softOf(job);
+  if (vsoft) {
+    // No model in the loop: every test, hidden ones included, runs in a fresh sandbox; pay only if all pass.
+    const res = await runTests(codeFrom(job.report!), vsoft.fn, vsoft.tests);
+    const bad = failures(res, vsoft);
+    v = bad.length
+      ? { approve: false, reason: `Ran all ${vsoft.tests.length} tests in a sandbox; ${bad.length} failed. ${bad.join(" · ")}` }
+      : { approve: true, reason: `Ran all ${vsoft.tests.length} tests (${vsoft.tests.filter((t) => t.hidden).length} hidden) in a sandbox: every one passes.` };
+  } else if (vspec) {
     // No model in the loop: the evaluator re-runs every question on the dataset and pays only for exact answers.
     const wrong = compare(vspec, answersFrom(job.report!), run(vspec));
     v = wrong.length

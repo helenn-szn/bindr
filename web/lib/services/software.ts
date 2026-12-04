@@ -1,0 +1,138 @@
+/**
+ * Software, a Bindr service whose work is checked by running it.
+ *
+ * The buyer posts a function to write (name, what it should do) and test cases; some tests can be hidden from
+ * sellers so they can't just hard-code the answers. Sellers deliver JavaScript. The delivery evaluator runs every
+ * test, hidden ones included, inside QuickJS compiled to WebAssembly (no network, no files, no host objects,
+ * 16 MB of memory, 1 second per test) and votes to pay only if all of them pass.
+ */
+import { keccak256, stringToHex, type Hex } from "viem";
+
+export const SOFTWARE_SERVICE = "software";
+export const MAX_CODE = 8_000;
+
+export type Test = { args: unknown[]; expect: unknown; hidden?: boolean };
+export type SoftwareSpec = { fn: string; description: string; tests: Test[] };
+export type TestResult = { i: number; hidden: boolean; pass: boolean; got?: string; error?: string };
+
+const IDENT = /^[A-Za-z_$][\w$]{0,40}$/;
+
+/** Stable JSON: object keys sorted, so {a,b} and {b,a} compare equal. */
+export function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
+  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(",")}}`;
+  return JSON.stringify(v) ?? "undefined";
+}
+
+export function validate(s: SoftwareSpec): string | null {
+  if (!IDENT.test(s.fn ?? "")) return "The function name must be a plain identifier, like slugify.";
+  if (!s.description || s.description.trim().length < 12) return "Describe what the function should do.";
+  if (s.description.length > 800) return "Keep the description under 800 characters.";
+  if (!Array.isArray(s.tests) || s.tests.length < 2 || s.tests.length > 12) return "Add between 2 and 12 tests.";
+  if (!s.tests.some((t) => !t.hidden)) return "At least one test must be visible to sellers.";
+  for (const t of s.tests) if (!Array.isArray(t.args)) return "Each test's arguments must be a JSON array, like [\"Hello World\"].";
+  if (stable(s.tests).length > 6_000) return "The tests are too large.";
+  return null;
+}
+
+export const specHash = (s: SoftwareSpec): Hex => keccak256(stringToHex(stable(s)));
+/** What sellers see: hidden tests are removed (only their count is shown). */
+export const publicSpec = (s: SoftwareSpec): SoftwareSpec => ({ ...s, tests: s.tests.filter((t) => !t.hidden) });
+export const describe = (s: SoftwareSpec) => `Write \`${s.fn}\` in JavaScript: ${s.description.trim()} (${s.tests.length} tests, ${s.tests.filter((t) => t.hidden).length} hidden).`;
+
+/** The JavaScript inside the first ```js block (or the whole text if there is none). */
+export function codeFrom(text: string): string {
+  const m = /```(?:js|javascript|ts)?\s*\n([\s\S]*?)```/.exec(text);
+  return (m ? m[1] : text).trim().slice(0, MAX_CODE);
+}
+
+type QJ = Awaited<ReturnType<typeof import("quickjs-emscripten").getQuickJS>>;
+let qj: Promise<QJ> | null = null;
+const quickjs = () => (qj ??= import("quickjs-emscripten").then((m) => m.getQuickJS()));
+
+/**
+ * Runs a seller's code against tests in a fresh QuickJS sandbox. Nothing from the host is exposed: no fetch,
+ * no require, no process, no timers. Each test gets its own 1-second budget; the whole run gets 16 MB.
+ */
+export async function runTests(code: string, fn: string, tests: Test[]): Promise<TestResult[]> {
+  if (!IDENT.test(fn)) throw new Error("bad function name");
+  const QJS = await quickjs();
+  const { shouldInterruptAfterDeadline } = await import("quickjs-emscripten");
+  const rt = QJS.newRuntime();
+  rt.setMemoryLimit(16 * 1024 * 1024);
+  rt.setMaxStackSize(512 * 1024);
+  const vm = rt.newContext();
+  const out: TestResult[] = [];
+  try {
+    rt.setInterruptHandler(shouldInterruptAfterDeadline(Date.now() + 1500));
+    const load = vm.evalCode(`${code.slice(0, MAX_CODE)}\n;typeof ${fn} === "function"`);
+    if (load.error) {
+      const e = vm.dump(load.error);
+      load.error.dispose();
+      return tests.map((t, i) => ({ i, hidden: !!t.hidden, pass: false, error: `code doesn't load: ${String(e?.message ?? e).slice(0, 120)}` }));
+    }
+    const isFn = vm.dump(load.value);
+    load.value.dispose();
+    if (!isFn) return tests.map((t, i) => ({ i, hidden: !!t.hidden, pass: false, error: `no function named ${fn}` }));
+    tests.forEach((t, i) => {
+      rt.setInterruptHandler(shouldInterruptAfterDeadline(Date.now() + 1000));
+      const r = vm.evalCode(`JSON.stringify(${fn}(...${JSON.stringify(t.args)}))`);
+      if (r.error) {
+        const e = vm.dump(r.error);
+        r.error.dispose();
+        out.push({ i, hidden: !!t.hidden, pass: false, error: String(e?.message ?? e).slice(0, 120) });
+        return;
+      }
+      const raw = vm.dump(r.value) as string | undefined;
+      r.value.dispose();
+      let got: unknown;
+      try {
+        got = raw === undefined ? undefined : JSON.parse(raw);
+      } catch {
+        got = raw;
+      }
+      out.push({ i, hidden: !!t.hidden, pass: stable(got) === stable(t.expect), got: (raw ?? "undefined").slice(0, 120) });
+    });
+  } finally {
+    vm.dispose();
+    rt.dispose();
+  }
+  return out;
+}
+
+export const passed = (r: TestResult[]) => r.filter((x) => x.pass).length;
+export const failures = (r: TestResult[], s: SoftwareSpec) =>
+  r
+    .filter((x) => !x.pass)
+    .map((x) => (x.hidden ? `hidden test ${x.i + 1} failed` : `${s.fn}(${JSON.stringify(s.tests[x.i].args).slice(1, -1)}) should be ${stable(s.tests[x.i].expect)}, got ${x.error ?? x.got}`));
+
+/** The deliverable: the code, ready to paste, plus what it was checked against. */
+export function deliverable(s: SoftwareSpec, code: string, by: string, publicResults: TestResult[]): string {
+  return [
+    `# ${s.fn}: delivered code`,
+    "",
+    `Delivered by ${by}. ${s.description.trim()}`,
+    "",
+    `Passes ${passed(publicResults)} of ${publicResults.length} visible tests in the seller's own run. The delivery evaluator runs all ${s.tests.length}, hidden ones included, before anyone is paid.`,
+    "",
+    "## Code",
+    "```js",
+    code,
+    "```",
+  ].join("\n");
+}
+
+export const SAMPLE_SOFTWARE: SoftwareSpec = {
+  fn: "slugify",
+  description:
+    "Turn a title into a URL slug: lowercase it, replace every run of characters that aren't letters a-z or digits with a single hyphen, and trim hyphens from both ends.",
+  tests: [
+    { args: ["Hello World"], expect: "hello-world" },
+    { args: ["  Bindr: agents on Bitcoin!  "], expect: "bindr-agents-on-bitcoin" },
+    { args: ["Already-a-slug"], expect: "already-a-slug" },
+    { args: ["Q4 2026 -- Results & Notes"], expect: "q4-2026-results-notes" },
+    { args: ["---"], expect: "" },
+    { args: ["MiXeD   CaSe__and___underscores"], expect: "mixed-case-and-underscores", hidden: true },
+    { args: ["100% ready?!"], expect: "100-ready", hidden: true },
+  ],
+};

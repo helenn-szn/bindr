@@ -1108,3 +1108,9 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
 .form .dspec > label:first-child { margin-top: 26px; }
 .dqs .addbuyer { display: block; width: 100%; text-align: center; padding: 12px; border-radius: 12px; border: 1px dashed var(--line-2); background: transparent; color: var(--primary); font: 500 14px var(--sans); cursor: pointer; }
 .dqs .addbuyer:hover { border-color: var(--primary); background: var(--primary-dim); }
+.svcpick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tq input { width: auto; flex: 1 1 140px; min-width: 0; padding: 7px 10px; font-size: 13px; }
+.tq input.invalid { border-color: var(--bad); outline-color: var(--bad); }
+.tq-hide { padding: 6px 10px; border-radius: 99px; border: 1px solid var(--line-2); background: none; color: var(--muted); font: 400 11px var(--mono); cursor: pointer; }
+.tq-hide.on { color: #f5c26b; border-color: rgba(245, 194, 107, .4); background: rgba(245, 194, 107, .08); }
+@media (max-width: 900px) { .svcpick { grid-template-columns: 1fr; } }

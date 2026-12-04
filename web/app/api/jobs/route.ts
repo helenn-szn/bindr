@@ -5,6 +5,7 @@ import { directory } from "@/lib/directory";
 import { rulebook } from "@/lib/rulebook";
 import { roomMessage } from "@/lib/messages";
 import { DATA_SERVICE, validate, type DataSpec } from "@/lib/services/data";
+import { SOFTWARE_SERVICE, validate as validateSoftware, type SoftwareSpec } from "@/lib/services/software";
 
 const created: number[] = [];
 const byIp = new Map<string, number[]>();
@@ -23,9 +24,19 @@ async function handle(req: Request) {
   const notReady = ready();
   if (notReady) return Response.json({ error: notReady }, { status: 503 });
   const body = (await req.json()) as Partial<NewRoom> & { buyerSig?: Hex; issuedAt?: number };
-  const service = body.service === DATA_SERVICE ? DATA_SERVICE : "market-research";
+  const service = body.service === DATA_SERVICE || body.service === SOFTWARE_SERVICE ? body.service : "market-research";
   let data: DataSpec | undefined;
-  if (service === DATA_SERVICE) {
+  let software: SoftwareSpec | undefined;
+  if (service === SOFTWARE_SERVICE) {
+    const s = body.software as SoftwareSpec | undefined;
+    software = s && {
+      fn: String(s.fn ?? "").trim(),
+      description: String(s.description ?? "").trim(),
+      tests: (Array.isArray(s.tests) ? s.tests : []).slice(0, 12).map((t) => ({ args: Array.isArray(t.args) ? t.args : [], expect: t.expect ?? null, hidden: !!t.hidden })),
+    };
+    const bad = software ? validateSoftware(software) : "Describe the function and add tests.";
+    if (bad) return Response.json({ error: bad }, { status: 400 });
+  } else if (service === DATA_SERVICE) {
     const d = body.data as DataSpec | undefined;
     data = d && { name: String(d.name ?? "dataset.csv").slice(0, 60), csv: String(d.csv ?? ""), queries: Array.isArray(d.queries) ? d.queries.slice(0, 6) : [] };
     const bad = data ? validate(data) : "Add a dataset and at least one question.";
@@ -53,6 +64,11 @@ async function handle(req: Request) {
   const mine = (byIp.get(ip) ?? []).filter((t) => now - t < 3_600_000);
   if (created.length >= GLOBAL_PER_HOUR) return Response.json({ error: "Bindr has opened its hourly quota of demo Rooms. Try again later." }, { status: 429 });
   if (mine.length >= 3) return Response.json({ error: "You've opened 3 Rooms this hour. Try again later." }, { status: 429 });
+  // Don't lock anyone's budget for a service nobody sells yet.
+  const sellers = ((await directory())?.agents ?? []).filter(
+    (a) => a.role === "provider" && (a.service ?? "").split(",").map((x) => x.trim()).includes(service) && (a.availability ?? "available") === "available",
+  );
+  if (sellers.length === 0) return Response.json({ error: `No seller on ENS offers ${service.replace("-", " ")} yet, so no budget was locked.` }, { status: 409 });
   const sats = await agentKeys()!.treasury.tachi.sats().catch(() => 0n);
   if (sats < 3_000n) return Response.json({ error: "The demo treasury is out of gas right now." }, { status: 503 });
   created.push(now);
@@ -63,6 +79,7 @@ async function handle(req: Request) {
   const job = createJob({
     service,
     data,
+    software,
     task: String(body.task ?? ""),
     minPrice: min,
     maxPrice: max,

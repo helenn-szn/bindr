@@ -7,6 +7,8 @@ import { saveJob, saveMyRoom } from "@/lib/local";
 import { useWallet } from "./Wallet";
 import { Avatar } from "./Avatar";
 import { DataSpecEditor } from "./DataSpecEditor";
+import { SoftwareSpecEditor } from "./SoftwareSpecEditor";
+import { SAMPLE_SOFTWARE, SOFTWARE_SERVICE, type SoftwareSpec } from "@/lib/services/software";
 import { DATA_SERVICE, SAMPLE_QUERIES, sampleCsv, type DataSpec } from "@/lib/services/data";
 
 const PRIORITIES = [
@@ -19,6 +21,7 @@ export type CrewMember = { label: string; name: string; title: string; availabil
 const SERVICES = [
   { id: "market-research", label: "Market research", hint: "A written report, judged by the delivery evaluator" },
   { id: DATA_SERVICE, label: "Data processing", hint: "Exact answers from your dataset, re-checked before payment" },
+  { id: SOFTWARE_SERVICE, label: "Software", hint: "A JavaScript function, paid only if it passes your tests" },
 ] as const;
 
 export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
@@ -43,6 +46,8 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const [service, setService] = useState<string>("market-research");
   const [spec, setSpec] = useState<DataSpec>({ name: "sales.csv", csv: sampleCsv(), queries: SAMPLE_QUERIES });
   const isData = service === DATA_SERVICE;
+  const isSoftware = service === SOFTWARE_SERVICE;
+  const [software, setSoftware] = useState<SoftwareSpec>(SAMPLE_SOFTWARE);
   const sellers = crew.filter((a) => (a.service ?? "market-research").split(",").map((x) => x.trim()).includes(service));
   const [min, setMin] = useState(10_000);
   const [max, setMax] = useState(40_000);
@@ -65,7 +70,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       const r = await fetch("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ service, ...(isData ? { data: spec } : {}), task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined, ...own }),
+        body: JSON.stringify({ service, ...(isData ? { data: spec } : {}), ...(isSoftware ? { software } : {}), task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined, ...own }),
       });
       const text = await r.text();
       let body: { error?: string; job?: { id: string; policy: { task: string }; startedAt: string }; mac?: string };
@@ -99,7 +104,9 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
           </button>
         ))}
       </div>
-      {isData ? (
+      {isSoftware ? (
+        <SoftwareSpecEditor spec={software} onChange={setSoftware} />
+      ) : isData ? (
         <DataSpecEditor spec={spec} onChange={setSpec} />
       ) : (
       <>

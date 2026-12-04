@@ -1,9 +1,10 @@
 /**
- * A second service on Bindr: data processing.
+ * More services on Bindr: data processing and software.
  *
- *   1. bindr.eth publishes the versioned rulebook  bindr.rulebook[data-processing][1]  (+ its pointer)
- *   2. three of Bindr's sellers add it to what they sell:  bindr.service = "market-research,data-processing"
- *      (Nexus, Atlas and Scout; Insight and Oracle stay research-only)
+ *   1. bindr.eth publishes a versioned rulebook for each:  bindr.rulebook[data-processing][1], bindr.rulebook[software][1]
+ *   2. Bindr's sellers list what they sell in bindr.service (comma-separated):
+ *        Insight, Oracle  research + software      Atlas   research + data
+ *        Nexus, Scout     research + data + software
  *
  * Usage: npm run ens:services            (shows what it would write)
  *        npm run ens:services -- --send  (writes on Sepolia with the team key; safe to re-run)
@@ -48,15 +49,11 @@ async function setText(resolver: Address, name: string, key: string, value: stri
 }
 
 const root = state.parent.name;
-const rule = {
-  id: "data-processing",
+const base = {
   version: 1,
-  service: "data-processing",
   maxDeliveryHours: 12,
   evaluationHours: 24,
   negotiationMinutes: 120,
-  // Delivery is checked exactly (the evaluator re-runs every question), so fit is the trial's measured accuracy.
-  verification: "deterministic: the delivery evaluator re-runs every question on the dataset; pay only if all answers match",
   priorities: {
     balanced: { fit: 35, reputation: 30, price: 20, speed: 15 },
     quality: { fit: 50, reputation: 30, price: 10, speed: 10 },
@@ -70,17 +67,30 @@ const rule = {
   deliveryQuorum: 1,
   paymentAsset: paymentPreference([erc7930(TACHI_ID, dep.EscrowToken.address)]),
 };
+const rules = [
+  { ...base, id: "data-processing", service: "data-processing", verification: "deterministic: the delivery evaluator re-runs every question on the dataset; pay only if all answers match" },
+  { ...base, id: "software", service: "software", verification: "deterministic: the delivery evaluator runs every test, hidden ones included, in a QuickJS sandbox; pay only if all pass" },
+];
 
-console.log(`\n[1/2] Rulebook on ${root}`);
+console.log(`\n[1/2] Rulebooks on ${root}`);
 const out: Record<string, string | undefined> = {};
-out.rulebook = await setText(state.parent.resolver, root, "bindr.rulebook[data-processing][1]", canonical(rule));
-out.pointer = await setText(state.parent.resolver, root, "bindr.rulebook[data-processing]", "1");
+for (const rule of rules) {
+  out[`${rule.id}.rulebook`] = await setText(state.parent.resolver, root, `bindr.rulebook[${rule.id}][1]`, canonical(rule));
+  out[`${rule.id}.pointer`] = await setText(state.parent.resolver, root, `bindr.rulebook[${rule.id}]`, "1");
+}
 
-console.log("\n[2/2] Sellers that add data processing");
-for (const label of ["nexus", "atlas", "scout"]) {
+console.log("\n[2/2] What each of Bindr's sellers sells");
+const SELLS: Record<string, string> = {
+  insight: "market-research,software",
+  oracle: "market-research,software",
+  atlas: "market-research,data-processing",
+  nexus: "market-research,data-processing,software",
+  scout: "market-research,data-processing,software",
+};
+for (const [label, services] of Object.entries(SELLS)) {
   const a = state.agents[label];
   if (!a) continue;
-  out[label] = await setText(a.resolver, a.name, "bindr.service", "market-research,data-processing");
+  out[label] = await setText(a.resolver, a.name, "bindr.service", services);
 }
 
 if (send) {

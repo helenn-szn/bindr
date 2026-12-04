@@ -1,6 +1,7 @@
 import { agent, canSign, unseal } from "@/lib/engine/keys";
 import { trial } from "@/lib/engine/agents";
-import { dataTrial } from "@/lib/engine/job";
+import { dataTrial, softwareTrial } from "@/lib/engine/job";
+import type { SoftwareSpec } from "@/lib/services/software";
 import { validate, type DataSpec } from "@/lib/services/data";
 import { DEFAULT_POLICY } from "@/lib/engine/policy";
 import { STYLES, type Style } from "@/lib/engine/onboard";
@@ -21,7 +22,7 @@ const hits: number[] = [];
 export async function POST(req: Request, { params }: { params: Promise<{ label: string }> }) {
   try {
     const { label } = await params;
-    const body = (await req.json().catch(() => ({}))) as { roomId?: string; task?: string; data?: DataSpec };
+    const body = (await req.json().catch(() => ({}))) as { roomId?: string; task?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number };
     const roomId = String(body.roomId ?? "");
     const task = String(body.task ?? "").slice(0, 600);
     if (!/^\d+$/.test(roomId) || task.length < 8) return Response.json({ error: "Send { roomId, task }." }, { status: 400 });
@@ -70,6 +71,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ label: 
       const s = STYLES[(JSON.parse(unseal(sealed) ?? "{}") as { style?: Style }).style as Style];
       if (s) style = { floor: s.floor, open: s.open };
     } catch {}
+    // A software Room sends the function to write and its visible tests: the seller writes the code.
+    if (body.software) {
+      const sw = { fn: String(body.software.fn ?? ""), description: String(body.software.description ?? ""), tests: (body.software.tests ?? []).filter((t) => !t.hidden) };
+      if (sw.tests.length === 0 || !/^[A-Za-z_$][\w$]{0,40}$/.test(sw.fn)) return Response.json({ error: "Send { software: { fn, description, tests } }." }, { status: 400 });
+      // The hidden tests' count lets the seller know they exist; their content never leaves the buyer's Room.
+      const answer = await softwareTrial({ ...sw, tests: [...sw.tests, ...Array.from({ length: Math.min(10, Number(body.hidden) || 0) }, () => ({ args: [], expect: null, hidden: true }))] }, { name: a.name, context: a.context ?? "" });
+      const receipt = { success: true, transaction: v.hash, network: NETWORK, payer: v.payer };
+      return Response.json({ answer, paid: v.paid.toString(), transaction: v.hash }, { headers: { "X-PAYMENT-RESPONSE": encodeHeader(receipt) } });
+    }
     // A data-processing Room sends its dataset and questions: the seller runs them with its own tool.
     if (body.data) {
       const bad = validate(body.data);

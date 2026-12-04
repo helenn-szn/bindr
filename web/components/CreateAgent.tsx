@@ -289,6 +289,7 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
               {[
                 ["market-research", "Market research"],
                 ["data-processing", "Data processing"],
+                ["software", "Software"],
               ].map(([id, name]) => (
                 <button type="button" key={id} aria-pressed={services.includes(id)} className={services.includes(id) ? "on" : ""} onClick={() => toggleService(id)}>
                   {services.includes(id) ? "✓ " : ""}

@@ -9,4 +9,6 @@ export default {
   turbopack: { root: here },
   outputFileTracingRoot: here,
   outputFileTracingIncludes: { "/**": ["./data/**/*"] },
+  // The software service runs sellers' code in QuickJS compiled to WebAssembly: load it from node_modules, unbundled.
+  serverExternalPackages: ["quickjs-emscripten", "quickjs-emscripten-core", "@jitl/quickjs-wasmfile-release-sync"],
 };

@@ -124,7 +124,7 @@ export async function createOnboarding(input: NewAgent): Promise<Onboarding | st
       services:
         input.role === "provider"
           ? (() => {
-              const s = (Array.isArray(input.services) ? input.services : []).filter((x) => ["market-research", "data-processing"].includes(x));
+              const s = (Array.isArray(input.services) ? input.services : []).filter((x) => ["market-research", "data-processing", "software"].includes(x));
               return s.length ? [...new Set(s)] : ["market-research"];
             })()
           : undefined,

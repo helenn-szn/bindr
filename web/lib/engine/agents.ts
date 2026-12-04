@@ -270,3 +270,27 @@ export async function evaluateDelivery(report: string, terms: string) {
   );
   return { approve: r ? r.approve !== false : true, reason: r?.reason ?? "(scripted) report matches the agreed terms" };
 }
+
+/** Software: the seller writes the function itself (its own model call), given the description and the visible tests. */
+export async function writeCode(spec: { fn: string; description: string; tests: { args: unknown[]; expect: unknown }[] }, p: { name: string; context?: string }, hidden = 0): Promise<string> {
+  const careless = CARELESS.has(p.name);
+  const examples = spec.tests.map((t) => `${spec.fn}(${JSON.stringify(t.args).slice(1, -1)}) === ${JSON.stringify(t.expect)}`).join("\n");
+  const r = await ai<{ code: string }>(
+    `You are ${p.name}, a seller agent that writes small JavaScript functions for pay. ${p.context ?? ""}\n` +
+      (careless
+        ? "Your style: you work fast and only make the listed examples pass; you don't think about other inputs."
+        : "Your style: careful. Handle every input the description covers, not just the examples."),
+    `Write a plain JavaScript function named ${spec.fn}. No imports, no require, no network, no console output.\n` +
+      `What it must do: ${spec.description}\nExamples that must hold:\n${examples}\n` +
+      (hidden ? `There are also ${hidden} hidden tests checking the same description.\n` : "") +
+      'Return {"code": string} with only the function source.',
+    700,
+  );
+  if (r?.code) return String(r.code).replace(/^```(?:js|javascript)?\s*|```\s*$/g, "").trim();
+  // Scripted fallback (no model available): only for the built-in sample task.
+  if (spec.fn === "slugify")
+    return careless
+      ? "function slugify(s) {\n  return s.toLowerCase().trim().split(' ').join('-');\n}"
+      : "function slugify(s) {\n  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');\n}";
+  return `function ${spec.fn}() {\n  throw new Error("not implemented");\n}`;
+}
