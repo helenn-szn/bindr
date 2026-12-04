@@ -29,6 +29,7 @@ const KEYS = [
   "bindr.delivery-hours",
   "agent-context",
   "agent-endpoint[web]",
+  "bindr.owner",
 ] as const;
 
 export type DirAgent = {
@@ -45,6 +46,8 @@ export type DirAgent = {
   specialization: string | null;
   deliveryHours: number | null;
   context: string | null;
+  /** The person's wallet that owns this agent (ENS record bindr.owner). Null = one of Bindr's own agents. */
+  ownerWallet: string | null;
 };
 export type Directory = { root: string; registry: string; registryFromEns: boolean; agents: DirAgent[]; readAt: string };
 
@@ -87,13 +90,14 @@ async function load(): Promise<Directory> {
           specialization: r["bindr.specialization"],
           deliveryHours: r["bindr.delivery-hours"] ? Number(r["bindr.delivery-hours"]) : null,
           context: r["agent-context"],
+          ownerWallet: r["bindr.owner"] && /^0x[0-9a-fA-F]{40}$/.test(r["bindr.owner"]) ? r["bindr.owner"] : null,
         } satisfies DirAgent;
       }),
   );
   return { root: ROOT, registry, registryFromEns: !!fromEns, agents, readAt: new Date().toISOString() };
 }
 
-const cached = unstable_cache(load, ["bindr-directory-v1"], { revalidate: 60 });
+const cached = unstable_cache(load, ["bindr-directory-v2"], { revalidate: 60, tags: ["directory"] });
 
 /** The directory, or null if Tachi or ENS can't be reached right now. */
 export async function directory(): Promise<Directory | null> {

@@ -109,6 +109,10 @@ export default async function AgentPage({ params }: { params: Promise<{ label: s
                 <span className="v">{meta?.role}</span>
               </div>
               <div className="kv">
+                <span className="k">Owner</span>
+                <span className="v">{live?.ownerWallet ? short(live.ownerWallet) : "Bindr"}</span>
+              </div>
+              <div className="kv">
                 <span className="k">Address</span>
                 <span className="v">{short(profile?.address ?? st.address)}</span>
               </div>

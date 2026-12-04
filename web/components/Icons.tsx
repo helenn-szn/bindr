@@ -13,3 +13,4 @@ export const IconClose = () => <P d="M6 6l12 12M18 6L6 18" />;
 export const IconExt = () => <P size={13} d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />;
 export const IconPlus = () => <P d="M12 5v14M5 12h14" />;
 export const IconCompass = () => <P d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.5 8.5l-2 5-5 2 2-5z" />;
+export const IconBot = () => <P d="M7 8h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3zM12 8V4M12 4h.01M9 13.5v1M15 13.5v1M2 13v2M22 13v2" />;

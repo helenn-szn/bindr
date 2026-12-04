@@ -1,13 +1,14 @@
 import { Avatar } from "./Avatar";
 
 /** A tiny looping scene shown while agents negotiate: two agents, a price tag passing between them. */
-export function NegotiationScene({ provider, price, label = "negotiating" }: { provider?: string; price?: number; label?: string }) {
+export function NegotiationScene({ provider, price, label = "negotiating", buyer = "procurement" }: { provider?: string; price?: number; label?: string; buyer?: string }) {
+  const b = buyer.replace(/\.bindr\.eth$/, "");
   const p = (provider ?? "provider").replace(/\.bindr\.eth$/, "");
   return (
-    <div className="scene" aria-label={`procurement is ${label} with ${p}`}>
+    <div className="scene" aria-label={`${b} is ${label} with ${p}`}>
       <div className="actor a-left">
-        <Avatar name="procurement" size="lg" />
-        <span className="who">procurement</span>
+        <Avatar name={b} role="buyer" size="lg" />
+        <span className="who">{b}</span>
       </div>
       <div className="wire">
         <span className="track" />

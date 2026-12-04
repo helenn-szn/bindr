@@ -40,7 +40,7 @@ export class TachiKey {
     return BigInt(Math.floor(Date.now() / 1000));
   }
 
-  async send(to: string, data: string, opts: { expectRevert?: boolean } = {}): Promise<Sent> {
+  async send(to: string, data: string, opts: { expectRevert?: boolean; pay?: { owner: string; amount: bigint }[] } = {}): Promise<Sent> {
     let sim = await this.client.evmCall({ from: this.address, to, data });
     for (let i = 0; i < 3 && sim.status !== 1 && !opts.expectRevert; i++) {
       await new Promise((r) => setTimeout(r, 3000));
@@ -54,19 +54,22 @@ export class TachiKey {
     let gasLimit = BigInt(Math.ceil(Math.max(sim.gas_used, 30_000) * 1.2));
     if (gasLimit > MAX_GAS_PER_EVM_CALL) gasLimit = MAX_GAS_PER_EVM_CALL;
     const fee = maxGasFeeSats({ gasLimit, gasPrice: 1n });
+    // Optional VTXO payments riding along with the call (how the treasury hands gas to a new agent).
+    const paying = (opts.pay ?? []).reduce((t, p) => t + p.amount, 0n);
+    const need = fee + paying;
     const { vtxos } = await this.client.getAddressVtxos(this.owner);
     const free = vtxos.filter((v) => !v.spent && !v.locked).sort((a, b) => b.amount - a.amount);
     const inputs: string[] = [];
     let have = 0n;
     for (const v of free) {
-      if (have >= fee) break;
+      if (have >= need) break;
       inputs.push(v.id);
       have += BigInt(v.amount);
     }
-    if (have < fee) throw new Error(`${this.address} is out of Tachi gas`);
+    if (have < need) throw new Error(`${this.address} is out of Tachi gas`);
     const tx = buildCallTx({
       inputs,
-      outputs: have > fee ? [{ owner: this.owner, amount: have - fee }] : [],
+      outputs: [...(opts.pay ?? []), ...(have > need ? [{ owner: this.owner, amount: have - need }] : [])],
       pubKey: this.owner,
       nonce: await this.client.getEvmNonce(this.owner),
       gasLimit,

@@ -42,6 +42,8 @@ export const RECORD_KEYS = [
   "bindr.availability",
   "bindr.specialization",
   "bindr.delivery-hours",
+  "bindr.owner",
+  "bindr.private",
 ] as const;
 
 /** An agent's live ENS records on Sepolia. */

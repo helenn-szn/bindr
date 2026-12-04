@@ -17,12 +17,15 @@ import {
 import { addr, tachiCall } from "../chain";
 import { bindrAbi as bAbi, registryAbi as rAbi } from "../data";
 import { explain } from "../rules";
-import { agent, agentKeys } from "./keys";
+import { agent, agentKeys, canSign, unseal } from "./keys";
+import { STYLES, type Style } from "./onboard";
+import { ens } from "../chain";
+import { normalize } from "viem/ens";
 import { byRole, directory } from "../directory";
 import { DOMAIN, TYPES, type AdmissionMsg, type OfferMsg } from "./eip712";
 import { checks as admissionChecks, discover, profileJson, type Profile } from "./coordinator";
 import { DEFAULT_POLICY, canonical, hashJson, rank, type Policy, type Scored } from "./policy";
-import { buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type Message, type ProviderProfile } from "./agents";
+import { buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
 
 const bindrAbi = bAbi() as Abi;
 const registryAbi = rAbi() as Abi;
@@ -37,24 +40,52 @@ const tokenAbi = parseAbi([
 // AgentRegistry on Tachi whose ENS records give that bindr.role, and whose registry key this server holds.
 type Staff = { buyer: string; coordinator: string; rankers: string[]; delivery: string };
 
-async function findStaff(quorum: number): Promise<Staff> {
+async function findStaff(quorum: number, buyerChoice?: string, owner?: string): Promise<Staff> {
   const dir = await directory();
   if (!dir) throw new Error("Couldn't reach ENS or Tachi to find this Room's evaluators. Retrying…");
-  const keys = agentKeys() ?? {};
-  const usable = (role: string) =>
-    byRole(dir, role).filter((a) => {
-      if (!keys[a.label]) return false;
-      const mine = agent(a.label).tachi.address.toLowerCase();
-      return [a.account, a.owner].some((x) => x.toLowerCase() === mine); // the key must control the registry entry
-    });
+  // Bindr's own agents for the neutral roles: a person's agent can never rank, judge or attest.
+  const usable = (role: string, house = true) =>
+    byRole(dir, role).filter((a) => (!house || !a.ownerWallet) && canSign(a.label, [a.account, a.owner]));
   const pick = (role: string) => {
     const a = usable(role)[0];
     if (!a) throw new Error(`No ${role} agent found on ENS that this deployment can sign for.`);
     return a.name;
   };
+  let buyer = pick("buyer");
+  if (buyerChoice) {
+    const b = usable("buyer", false).find((a) => a.name === buyerChoice);
+    if (!b) throw new Error(`${buyerChoice} isn't a buying agent on ENS.`);
+    if (!owner || b.ownerWallet?.toLowerCase() !== owner.toLowerCase()) throw new Error(`${buyerChoice} isn't owned by the wallet opening this Room.`);
+    buyer = b.name;
+  }
   const rankers = usable("ranker").map((a) => a.name);
   if (rankers.length < quorum) throw new Error(`Found ${rankers.length} ranking evaluators on ENS, need at least ${quorum}.`);
-  return { buyer: pick("buyer"), coordinator: pick("coordinator"), rankers, delivery: pick("delivery") };
+  return { buyer, coordinator: pick("coordinator"), rankers, delivery: pick("delivery") };
+}
+/** The buyer's persona and private style, for its AI. */
+async function buyerProfile(job: Job): Promise<BuyerProfile> {
+  const name = staffOf(job).buyer;
+  const dir = await directory();
+  const a = dir?.agents.find((x) => x.name === name);
+  if (!a?.ownerWallet) return { name, context: "" };
+  const style = styleOf(await ensText(name, "bindr.private"));
+  return { name, context: a.context ?? "", style };
+}
+const ownerOf = (p: { records: Record<string, string> }) => {
+  const o = p.records["bindr.owner"];
+  return o && isAddress(o) ? o : undefined;
+};
+const ensText = (name: string, key: string) => ens.getEnsText({ name: normalize(name), key }).catch(() => null);
+/** Decrypts an owner's private style from ENS (bindr.private). Only this server can read it. */
+function styleOf(sealed?: string | null) {
+  const s = unseal(sealed);
+  if (!s) return undefined;
+  try {
+    const st = STYLES[(JSON.parse(s) as { style: Style }).style];
+    return st ? { floor: st.floor, open: st.open } : undefined;
+  } catch {
+    return undefined;
+  }
 }
 const staffOf = (job: Job) => {
   if (!job.staff) throw new Error("Room staff not resolved yet");
@@ -82,6 +113,8 @@ export interface NewRoom {
   maxDeliveryHours: number;
   priority: "balanced" | "quality" | "price" | "speed";
   owner?: string;
+  /** A buying agent the owner's wallet owns (checked with a wallet signature when the Room is created). */
+  buyer?: string;
 }
 
 export const PRIORITIES: Record<NewRoom["priority"], { label: string; weights: Policy["weights"] }> = {
@@ -110,7 +143,7 @@ export interface Job {
   config?: Record<string, string | number>;
   steps: Step[];
   providers: ProviderProfile[];
-  admitted: Record<string, { address: Address; agentId: string; reputation: { n: number; avg: number } }>;
+  admitted: Record<string, { address: Address; payout?: Address; owner?: string; agentId: string; reputation: { n: number; avg: number } }>;
   admissions: { name: string; admitted: boolean; checks: { rule: string; pass: boolean; detail: string }[]; attestation?: Record<string, string>; records?: unknown }[];
   negotiation: Message[];
   draft: Record<string, { price: number; hours: number; terms: string }>;
@@ -123,6 +156,7 @@ export interface Job {
   rankSigs?: string[];
   rankingSigners: string[];
   staff?: Staff;
+  buyerChoice?: string;
   report?: string;
   deliveryVerdict?: { approve: boolean; reason: string };
   result?: { winner: string; price: string; payout: string };
@@ -176,6 +210,7 @@ export function createJob(input: NewRoom): Job {
     policy,
     policyHash: hashJson(policy),
     owner: input.owner && isAddress(input.owner) ? (input.owner as Address) : undefined,
+    buyerChoice: input.buyer || undefined,
     startedAt: new Date().toISOString(),
     steps: [],
     providers: [],
@@ -200,7 +235,7 @@ async function stepOpen(job: Job) {
   const treasury = agent("treasury").tachi;
   const p = job.policy;
   if (!job.staff) {
-    job.staff = await findStaff(p.rankQuorum ?? 2);
+    job.staff = await findStaff(p.rankQuorum ?? 2, job.buyerChoice, job.owner);
     job.rankingSigners = signersOf(job);
     job.steps.push({
       step: `Found on ENS: buyer ${job.staff.buyer}, ${job.staff.rankers.length} ranking evaluators, delivery evaluator ${job.staff.delivery}`,
@@ -255,16 +290,33 @@ async function stepAdmit(job: Job) {
     const found = await discover(null, [agent(label(staffOf(job).delivery)).tachi.address], job.policy);
     const keep: (Profile & { ok: boolean })[] = [];
     for (const f of found) {
-      const ok = f.checks.every((c) => c.pass) && !!agentKeys()![label(f.profile.name)];
-      job.admissions.push({ name: f.profile.name, admitted: ok, checks: f.checks });
+      const owner = ownerOf(f.profile);
+      const refund = (job.owner ?? agent("treasury").tachi.address).toLowerCase();
+      const extra = [
+        {
+          rule: "Bindr can run this agent (its Tachi key is the one in the registry)",
+          pass: canSign(label(f.profile.name), [f.profile.registryAccount, f.profile.registryOwner]),
+          detail: f.profile.registryAccount,
+        },
+        {
+          rule: "The seller isn't owned by whoever opened this Room",
+          pass: !owner || owner.toLowerCase() !== refund,
+          detail: owner ? `owner ${owner}` : "Bindr house agent",
+        },
+      ];
+      const all = [...f.checks, ...extra];
+      const ok = all.every((c) => c.pass);
+      job.admissions.push({ name: f.profile.name, admitted: ok, checks: all });
       if (ok) keep.push({ ...f.profile, ok });
-      else job.steps.push({ step: `Reject ${f.profile.name}`, actor: staffOf(job).coordinator, ok: false, rules: f.checks.filter((c) => !c.pass).map((c) => c.rule) });
+      else job.steps.push({ step: `Reject ${f.profile.name}`, actor: staffOf(job).coordinator, ok: false, rules: all.filter((c) => !c.pass).map((c) => c.rule) });
     }
     job.providers = keep.map((p) => ({
       name: p.name,
       context: p.records["agent-context"] ?? "",
       specialization: p.records["bindr.specialization"] ?? "",
       deliveryHours: Number(p.records["bindr.delivery-hours"] ?? job.policy.maxDeliveryHours),
+      owner: ownerOf(p),
+      style: ownerOf(p) ? styleOf(p.records["bindr.private"]) : undefined,
     }));
     (job as Job & { _profiles?: unknown })._profiles = keep.map((p) => big({ ...p }));
     if (!job.providers.length) throw new Error("No provider passed the ENS checks");
@@ -275,7 +327,7 @@ async function stepAdmit(job: Job) {
   const msg: AdmissionMsg = {
     roomId: BigInt(job.roomId!),
     provider: p.address as Address,
-    payout: p.address as Address,
+    payout: (ownerOf(p) ?? p.address) as Address, // a person's agent is paid straight to its owner's wallet
     agentId: BigInt(p.agentId),
     ethBlock: BigInt(p.ethBlock),
     recordsHash: p.recordsHash,
@@ -283,7 +335,7 @@ async function stepAdmit(job: Job) {
   };
   const sig = await coord.account.signTypedData({ domain: DOMAIN, types: TYPES, primaryType: "Admission", message: msg });
   const s = await coord.tachi.send(addr("Bindr"), data("admit", [msg, sig]));
-  job.admitted[p.name] = { address: p.address as Address, agentId: String(p.agentId), reputation: p.reputation };
+  job.admitted[p.name] = { address: p.address as Address, payout: msg.payout, owner: ownerOf(p), agentId: String(p.agentId), reputation: p.reputation };
   const entry = job.admissions.find((a) => a.name === p.name);
   if (entry) entry.attestation = big({ ...msg });
   job.steps.push({ step: `Admit ${p.name} (verified through ENS)`, actor: staffOf(job).coordinator, ok: true, tx: s.url, gas: s.gas_used });
@@ -306,7 +358,7 @@ async function stepNegotiate(job: Job) {
     job.negotiation.push({ from: p.name, to: staffOf(job).buyer, round, text: offer.text, price: offer.price, hours: offer.hours });
     job.draft[p.name] = { price: offer.price, hours: offer.hours, terms: offer.terms };
   } else {
-    const ask = await buyerTurn(job.policy, p, job.draft[p.name], 2);
+    const ask = await buyerTurn(job.policy, p, job.draft[p.name], 2, await buyerProfile(job));
     job.negotiation.push({ from: staffOf(job).buyer, to: p.name, round: 2, text: ask });
   }
   if (turn < 2) {
@@ -345,7 +397,7 @@ async function stepRank(job: Job) {
     const o: OfferMsg = {
       roomId,
       provider: a.address,
-      payout: a.address,
+      payout: a.payout ?? a.address,
       price: BigInt(d.price),
       deliverySeconds: d.hours * 3600,
       termsHash: keccak256(stringToHex(d.terms)),
@@ -405,7 +457,8 @@ async function stepAward(job: Job) {
   const s = await buyer.send(addr("Bindr"), data("award", args));
   job.result = { winner: top, price: o.price, payout: o.payout };
   const spare = job.policy.maxPrice - Number(o.price);
-  job.steps.push({ step: `Award ${top} at ${o.price}; ${spare} returned to the treasury`, actor: staffOf(job).buyer, ok: true, tx: s.url, gas: s.gas_used });
+  const paidTo = job.admitted[top]?.owner ? ` (paid to its owner ${job.admitted[top].owner})` : "";
+  job.steps.push({ step: `Award ${top} at ${o.price}${paidTo}; ${spare} returned to ${job.owner ? "you" : "the treasury"}`, actor: staffOf(job).buyer, ok: true, tx: s.url, gas: s.gas_used });
   job.stage = "deliver";
 }
 

@@ -22,7 +22,7 @@ export default async function AgentsPage() {
             <i /> live
           </span>
           <span className="muted small">
-            Found through <span className="mono">{dir?.root ?? "bindr.eth"}</span> on ENS and the AgentRegistry on Tachi
+            Anyone can add one from My Agents. Found through <span className="mono">{dir?.root ?? "bindr.eth"}</span> on ENS and the AgentRegistry on Tachi
             {dir ? ` · ${dir.agents.length} agents` : ""}. Register a new agent there and it appears here.
           </span>
         </div>
@@ -50,6 +50,7 @@ export default async function AgentsPage() {
                       <div>
                         <div className="ac-name">{a.title}</div>
                         <div className="mono small muted">{a.name}</div>
+                        <div className="ownerpill">{a.ownerWallet ? `owned by ${short(a.ownerWallet)}` : "Bindr house agent"}</div>
                         {a.specialization && <div className="small muted ac-spec">{a.specialization}</div>}
                       </div>
                       <div className="ac-meta mono small">

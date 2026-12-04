@@ -21,6 +21,17 @@ export interface ProviderProfile {
   context: string; // ENSIP-26 agent-context from ENS
   specialization: string;
   deliveryHours: number; // fastest it can deliver, from ENS bindr.delivery-hours
+  /** For agents people own: their private style (decrypted from ENS bindr.private), as fractions of the budget. */
+  style?: { floor: number; open: number };
+  /** The person's wallet that owns this agent, if any. */
+  owner?: string;
+}
+
+/** The buyer side of a Room: Bindr's house buyer, or a person's own buying agent. */
+export interface BuyerProfile {
+  name: string;
+  context: string;
+  style?: { floor: number; open: number };
 }
 
 /** Private to each provider: never published, never shown to the buyer. */
@@ -98,7 +109,10 @@ const int = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Math.round(
 // ---------------------------------------------------------------- providers
 
 export async function providerTurn(POLICY: Policy, p: ProviderProfile, history: Message[], round: number) {
-  const priv = PRIVATE[p.name] ?? { floor: POLICY.minPrice, open: POLICY.maxPrice, depth: "standard" };
+  const own = p.style
+    ? { floor: Math.round((p.style.floor * POLICY.maxPrice) / 100) * 100, open: Math.round((p.style.open * POLICY.maxPrice) / 100) * 100, depth: "as described in your profile" }
+    : null;
+  const priv = own ?? PRIVATE[p.name] ?? { floor: POLICY.minPrice, open: POLICY.maxPrice, depth: "standard" };
   const scripted = SCRIPTED[p.name];
   const last = history.filter((m) => m.to === p.name).at(-1);
   const r = await ai<{ message: string; price: number; deliveryHours: number; terms: string }>(
@@ -127,11 +141,20 @@ export async function providerTurn(POLICY: Policy, p: ProviderProfile, history: 
   };
 }
 
-export async function buyerTurn(POLICY: Policy, p: ProviderProfile, offer: { price: number; hours: number; terms: string }, round: number) {
+export async function buyerTurn(
+  POLICY: Policy,
+  p: ProviderProfile,
+  offer: { price: number; hours: number; terms: string },
+  round: number,
+  buyer: BuyerProfile = { name: "procurement.bindr.eth", context: "" },
+) {
+  const tone = !buyer.style ? "" : buyer.style.floor >= 0.7 ? "You are a tough negotiator: push hard on price." : buyer.style.floor <= 0.5 ? "You are easy-going: ask politely and accept fair offers." : "";
   const r = await ai<{ message: string }>(
     [
-      "You are procurement.bindr.eth, the buyer's procurement agent. You negotiate for better value but you never",
+      `You are ${buyer.name}, the buyer's procurement agent. You negotiate for better value but you never`,
       "award anything in chat: the award is decided by the evaluators' signed ranking and the Room contract.",
+      buyer.context ? `Your owner describes you as: ${buyer.context}` : "",
+      tone,
       `Policy: ${ROOM_BRIEF(POLICY)}`,
       'Reply to the provider in 1-2 sentences asking for a concrete improvement (price, speed or scope). Return {"message": string}.',
     ].join(" "),

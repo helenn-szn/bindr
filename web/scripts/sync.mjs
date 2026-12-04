@@ -26,7 +26,7 @@ for (const file of [".env", "vercel-env.txt"]) {
   const f = new URL(file, root);
   if (!existsSync(f)) continue;
   for (const l of readFileSync(f, "utf8").split(/\r?\n/)) {
-    if (/^(SANDBOX_BUYER_KEY|GROQ_API_KEY|AGENT_KEYS)=/.test(l)) lines.push(l.trim());
+    if (/^(SANDBOX_BUYER_KEY|GROQ_API_KEY|AGENT_KEYS|ENS_ADMIN_KEY|AGENT_MASTER)=/.test(l)) lines.push(l.trim());
   }
 }
 if (lines.length) writeFileSync(new URL("../.env.local", import.meta.url), lines.join("\n") + "\n");

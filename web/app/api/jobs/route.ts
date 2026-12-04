@@ -1,5 +1,8 @@
 import { createJob, ready, sign, type NewRoom } from "@/lib/engine/job";
+import { getAddress, isAddress, verifyMessage, type Hex } from "viem";
 import { agentKeys } from "@/lib/engine/keys";
+import { directory } from "@/lib/directory";
+import { roomMessage } from "@/lib/messages";
 
 const created: number[] = [];
 const byIp = new Map<string, number[]>();
@@ -17,11 +20,23 @@ export async function POST(req: Request) {
 async function handle(req: Request) {
   const notReady = ready();
   if (notReady) return Response.json({ error: notReady }, { status: 503 });
-  const body = (await req.json()) as Partial<NewRoom>;
+  const body = (await req.json()) as Partial<NewRoom> & { buyerSig?: Hex; issuedAt?: number };
   if (!body.task || String(body.task).trim().length < 8) return Response.json({ error: "Describe the task in a sentence or two." }, { status: 400 });
   const min = Number(body.minPrice), max = Number(body.maxPrice), hours = Number(body.maxDeliveryHours);
   if (!(min > 0 && max > min)) return Response.json({ error: "The maximum budget must be above the minimum." }, { status: 400 });
   if (!(hours >= 1 && hours <= 72)) return Response.json({ error: "Delivery time must be between 1 and 72 hours." }, { status: 400 });
+
+  // Using your own buying agent: prove with a wallet signature that you own it.
+  if (body.buyer) {
+    if (!body.owner || !isAddress(body.owner)) return Response.json({ error: "Connect the wallet that owns your buying agent." }, { status: 400 });
+    if (Math.abs(Date.now() - Number(body.issuedAt)) > 10 * 60_000) return Response.json({ error: "That signature is too old. Try again." }, { status: 400 });
+    const owner = getAddress(body.owner);
+    const ok = await verifyMessage({ address: owner, message: roomMessage(body.buyer, owner, Number(body.issuedAt)), signature: body.buyerSig ?? "0x" }).catch(() => false);
+    if (!ok) return Response.json({ error: "The wallet signature doesn't match." }, { status: 400 });
+    const dir = await directory();
+    const b = dir?.agents.find((a) => a.name === body.buyer && a.role === "buyer");
+    if (!b || b.ownerWallet?.toLowerCase() !== owner.toLowerCase()) return Response.json({ error: `${body.buyer} isn't a buying agent owned by this wallet.` }, { status: 400 });
+  }
 
   const now = Date.now();
   while (created.length && now - created[0] > 3_600_000) created.shift();
@@ -42,6 +57,7 @@ async function handle(req: Request) {
     maxDeliveryHours: hours,
     priority: (body.priority ?? "balanced") as NewRoom["priority"],
     owner: typeof body.owner === "string" ? body.owner : undefined,
+    buyer: typeof body.buyer === "string" ? body.buyer : undefined,
   });
   return Response.json({ job, mac: sign(job) });
 }

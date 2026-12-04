@@ -5,8 +5,29 @@ type Eth = { request: (a: { method: string; params?: unknown[] }) => Promise<unk
 const eth = () => (typeof window !== "undefined" ? (window as unknown as { ethereum?: Eth }).ethereum : undefined);
 
 type Info = { ensName: string | null; balance: string };
-type Ctx = { address: string | null; info: Info | null; hasWallet: boolean; connecting: boolean; connect: () => Promise<void>; disconnect: () => void; refresh: () => void };
-const WalletCtx = createContext<Ctx>({ address: null, info: null, hasWallet: false, connecting: false, connect: async () => {}, disconnect: () => {}, refresh: () => {} });
+type Ctx = {
+  address: string | null;
+  info: Info | null;
+  hasWallet: boolean;
+  connecting: boolean;
+  connect: () => Promise<void>;
+  disconnect: () => void;
+  refresh: () => void;
+  /** Asks the wallet to sign a plain-text message (personal_sign). Free: no transaction. */
+  sign: (message: string) => Promise<`0x${string}`>;
+};
+const WalletCtx = createContext<Ctx>({
+  address: null,
+  info: null,
+  hasWallet: false,
+  connecting: false,
+  connect: async () => {},
+  disconnect: () => {},
+  refresh: () => {},
+  sign: async () => {
+    throw new Error("No wallet");
+  },
+});
 export const useWallet = () => useContext(WalletCtx);
 
 const KEY = "bindr.wallet";
@@ -85,7 +106,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     save(null);
   };
 
+  const sign = async (message: string) => {
+    const w = eth();
+    if (!w || !address) throw new Error("Connect a wallet first.");
+    const hex = `0x${Array.from(new TextEncoder().encode(message), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+    return (await w.request({ method: "personal_sign", params: [hex, address] })) as `0x${string}`;
+  };
+
   return (
-    <WalletCtx.Provider value={{ address, info, hasWallet, connecting, connect, disconnect, refresh: () => load(address) }}>{children}</WalletCtx.Provider>
+    <WalletCtx.Provider value={{ address, info, hasWallet, connecting, connect, disconnect, refresh: () => load(address), sign }}>{children}</WalletCtx.Provider>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { roomMessage } from "@/lib/messages";
 import { useRouter } from "next/navigation";
 import { saveJob, saveMyRoom } from "@/lib/local";
 import { useWallet } from "./Wallet";
@@ -15,7 +17,22 @@ export type CrewMember = { label: string; name: string; title: string; availabil
 
 export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const router = useRouter();
-  const { address, connect } = useWallet();
+  const { address, connect, sign } = useWallet();
+  const [myBuyers, setMyBuyers] = useState<{ name: string; label: string; title: string }[]>([]);
+  const [buyer, setBuyer] = useState<string>("");
+  useEffect(() => {
+    setMyBuyers([]);
+    setBuyer("");
+    if (!address) return;
+    fetch(`/api/agents/mine?address=${address}`)
+      .then((r) => r.json())
+      .then((b: { agents: { name: string; label: string; title: string; role: string }[] }) => {
+        const list = (b.agents ?? []).filter((a) => a.role === "buyer");
+        setMyBuyers(list);
+        if (list[0]) setBuyer(list[0].name);
+      })
+      .catch(() => {});
+  }, [address]);
   const [task, setTask] = useState("");
   const [min, setMin] = useState(10_000);
   const [max, setMax] = useState(40_000);
@@ -29,10 +46,16 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
     setBusy(true);
     setError(null);
     try {
+      // Using your own buying agent: one free signature proves you own it.
+      let own: { buyer: string; buyerSig: string; issuedAt: number } | undefined;
+      if (buyer && address) {
+        const issuedAt = Date.now();
+        own = { buyer, issuedAt, buyerSig: await sign(roomMessage(buyer, address, issuedAt)) };
+      }
       const r = await fetch("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined }),
+        body: JSON.stringify({ task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined, ...own }),
       });
       const text = await r.text();
       let body: { error?: string; job?: { id: string; policy: { task: string }; startedAt: string }; mac?: string };
@@ -47,7 +70,8 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       saveMyRoom({ jobId: job.id, task: job.policy.task, createdAt: job.startedAt });
       router.push(`/rooms/live/${job.id}`);
     } catch (err) {
-      setError((err as Error).message);
+      const m = (err as Error).message ?? String(err);
+      setError(/denied|rejected/i.test(m) ? "You cancelled the signature in your wallet." : m);
       setBusy(false);
     }
   }
@@ -87,6 +111,31 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
           </select>
         </div>
       </div>
+      <label>Who negotiates for you?</label>
+      <div className="buyerpick">
+        <button type="button" className={buyer === "" ? "on" : ""} onClick={() => setBuyer("")}>
+          <Avatar name="procurement" role="buyer" />
+          <span>
+            <b>Bindr&apos;s buyer</b>
+            <small className="mono">procurement.bindr.eth</small>
+          </span>
+        </button>
+        {myBuyers.map((b) => (
+          <button type="button" key={b.name} className={buyer === b.name ? "on" : ""} onClick={() => setBuyer(b.name)}>
+            <Avatar name={b.label} role="buyer" />
+            <span>
+              <b>{b.title}</b>
+              <small className="mono">{b.name}</small>
+            </span>
+          </button>
+        ))}
+        {address && myBuyers.length === 0 && (
+          <Link href="/agents/new?role=buyer" className="addbuyer">
+            + Create your own buying agent
+          </Link>
+        )}
+      </div>
+
       <label>What matters most?</label>
       <div className="seg" role="radiogroup">
         {PRIORITIES.map((p) => (

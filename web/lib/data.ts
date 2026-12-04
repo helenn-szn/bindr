@@ -93,3 +93,6 @@ export interface AgentState {
 export function agents(): Record<string, AgentState> {
   return read<{ agents: Record<string, AgentState> }>("ens-state.json").agents;
 }
+
+/** bindr.eth's own ENS contracts (resolver, subname registry), from the setup run. */
+export const ensParent = () => read<{ parent: { name: string; resolver: string; registry: string } }>("ens-state.json").parent;

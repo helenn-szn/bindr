@@ -108,6 +108,7 @@ export function LiveRoom({ id }: { id: string }) {
           <NegotiationScene
             provider={j.providers[j.cursor].name}
             label={j.stage === "trial" ? "reviewing a trial answer from" : "negotiating"}
+            buyer={j.staff?.buyer}
             price={[...(j.negotiation ?? [])].reverse().find((m) => m.price && (m.from === j.providers[j.cursor].name || m.from === j.providers[Math.max(0, j.cursor - 1)].name))?.price}
           />
         )}
