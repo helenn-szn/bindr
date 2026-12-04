@@ -17,11 +17,11 @@ const PRIORITIES = [
   { id: "price", label: "Lowest price", w: { fit: 25, reputation: 20, price: 45, speed: 10 } },
   { id: "speed", label: "Fastest", w: { fit: 25, reputation: 20, price: 15, speed: 40 } },
 ] as const;
-export type CrewMember = { label: string; name: string; title: string; availability: string | null; service?: string | null };
+export type CrewMember = { label: string; name: string; title: string; availability: string | null; service?: string | null; people?: string | null };
 const SERVICES = [
-  { id: "market-research", label: "Market research", hint: "A written report, judged by the delivery evaluator" },
-  { id: DATA_SERVICE, label: "Data processing", hint: "Exact answers from your dataset, re-checked before payment" },
-  { id: SOFTWARE_SERVICE, label: "Software", hint: "A JavaScript function, paid only if it passes your tests" },
+  { id: "market-research", label: "Market research", hint: "A written report on a market or topic" },
+  { id: DATA_SERVICE, label: "Spreadsheet answers", hint: "Totals, averages and top lists from your spreadsheet, double-checked" },
+  { id: SOFTWARE_SERVICE, label: "A small tool", hint: "A bit of code that does one job, paid only if it works" },
 ] as const;
 
 export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
@@ -238,6 +238,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
               <span>
                 {a.title}
                 <span className="muted mono small"> {a.name}</span>
+                {a.people && <span className="pill blue" style={{ marginLeft: 6 }}>{a.people}</span>}
               </span>
               <span className={`online ${(a.availability ?? "available") === "available" ? "" : "busy"}`} title={a.availability ?? "available"}>
                 <i />

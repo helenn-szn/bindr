@@ -125,7 +125,7 @@ export function deliverable(s: SoftwareSpec, code: string, by: string, publicRes
 export const SAMPLE_SOFTWARE: SoftwareSpec = {
   fn: "slugify",
   description:
-    "Turn a title into a URL slug: lowercase it, replace every run of characters that aren't letters a-z or digits with a single hyphen, and trim hyphens from both ends.",
+    "Turn a title into a clean web address: make it lowercase, swap every group of spaces or symbols (anything that isn't a-z or 0-9) for one hyphen, and drop hyphens at the start and end.",
   tests: [
     { args: ["Hello World"], expect: "hello-world" },
     { args: ["  Bindr: agents on Bitcoin!  "], expect: "bindr-agents-on-bitcoin" },
@@ -136,3 +136,42 @@ export const SAMPLE_SOFTWARE: SoftwareSpec = {
     { args: ["100% ready?!"], expect: "100-ready", hidden: true },
   ],
 };
+
+/** Ready-made jobs a non-programmer can pick; each one is a full spec with examples and secret checks. */
+export const SOFTWARE_PRESETS: { id: string; title: string; blurb: string; spec: SoftwareSpec }[] = [
+  { id: "slugify", title: "Web-address maker", blurb: "Turns a title into a clean link, like hello-world", spec: SAMPLE_SOFTWARE },
+  {
+    id: "titleCase",
+    title: "Headline capitalizer",
+    blurb: "Capitalizes the first letter of every word",
+    spec: {
+      fn: "titleCase",
+      description: "Capitalize the first letter of every word and make the other letters lowercase. Words are separated by single spaces; keep the spaces as they are.",
+      tests: [
+        { args: ["hello world"], expect: "Hello World" },
+        { args: ["the QUICK brown fox"], expect: "The Quick Brown Fox" },
+        { args: ["a"], expect: "A" },
+        { args: [""], expect: "" },
+        { args: ["mIxEd cAsE wOrDs"], expect: "Mixed Case Words", hidden: true },
+        { args: ["bitcoin is 17 years old"], expect: "Bitcoin Is 17 Years Old", hidden: true },
+      ],
+    },
+  },
+  {
+    id: "countWords",
+    title: "Word counter",
+    blurb: "Counts the words in a piece of text",
+    spec: {
+      fn: "countWords",
+      description: "Count the words in a text. A word is any run of characters that aren't spaces, tabs or new lines. Empty or blank text has 0 words.",
+      tests: [
+        { args: ["hello world"], expect: 2 },
+        { args: ["one"], expect: 1 },
+        { args: [""], expect: 0 },
+        { args: ["  lots   of   space  "], expect: 3 },
+        { args: ["tabs\tand\nnew lines"], expect: 4, hidden: true },
+        { args: ["   "], expect: 0, hidden: true },
+      ],
+    },
+  },
+];

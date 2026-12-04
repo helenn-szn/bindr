@@ -1,6 +1,8 @@
 import { me, seed } from "@/lib/agent";
 import { bindr, call, roomsAbi } from "@/lib/chain";
 import { body, fail, json } from "@/lib/http";
+import { run, validate, type DataSpec } from "@/lib/data";
+import { writeCode, type SoftwareSpec } from "@/lib/software";
 import { NETWORK, SCHEME, decodeHeader, encodeHeader, ticketFor, verifyPayment, type PaymentPayload, type Requirements } from "@/lib/x402";
 
 const PRICE = BigInt(process.env.TRIAL_SATS ?? 200);
@@ -10,7 +12,10 @@ const hits: number[] = [];
 export async function POST(req: Request) {
   try {
     const a = me();
-    const { roomId = "", task = "" } = await body<{ roomId?: string; task?: string }>(req);
+    const { roomId = "", task = "", data, software, hidden = 0 } = await body<{ roomId?: string; task?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number }>(req);
+    if (data && !a.services.includes("data-processing")) return json({ error: "I don't sell data processing" }, 400);
+    if (software && !a.services.includes("software")) return json({ error: "I don't sell software" }, 400);
+    if (data && validate(data)) return json({ error: validate(data) }, 400);
     if (!/^\d+$/.test(roomId) || task.length < 8) return json({ error: "Send { roomId, task }" }, 400);
     const { rooms } = await bindr();
     const r = await call<{ status: number }>(rooms, roomsAbi, "room", [BigInt(roomId)]);
@@ -41,6 +46,11 @@ export async function POST(req: Request) {
     }
     const v = await verifyPayment(payment, { seller: a.name, payTo: a.tachi.owner, roomId, amount: PRICE });
     if (!v.ok) return json({ x402Version: 1, error: v.reason }, 402);
+    const receipt = { "X-PAYMENT-RESPONSE": encodeHeader({ success: true, transaction: v.hash, network: NETWORK, payer: v.payer }) };
+    // Data processing: run the questions on a 12-row sample with this agent's own tool.
+    if (data) return json({ answer: `Ran the questions on a 12-row sample. ${JSON.stringify(run(data, { sample: 12 }))}`, paid: v.paid.toString(), transaction: v.hash }, 200, receipt);
+    // Software: write the function (with the owner's own model key).
+    if (software) return json({ answer: "```js\n" + (await writeCode(software, Number(hidden) || 0)) + "\n```", paid: v.paid.toString(), transaction: v.hash }, 200, receipt);
     const topic = task.split(/[.:]/)[0].slice(0, 80);
     const answers = [
       `Three findings on ${topic}: (1) the top three players hold most of the activity, so entry means a niche, not a head-on fight; (2) pricing is usage-based almost everywhere, which rewards predictable plans; (3) developer tooling, not raw capacity, decides adoption. Pricing insight: a flat monthly tier undercuts usage pricing for small teams by roughly 30%.`,

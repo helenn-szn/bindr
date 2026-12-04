@@ -17,7 +17,7 @@ type Job = Run & {
   error?: string;
   draft?: Record<string, { price: number; hours: number; terms: string }>;
   staff?: { buyer: string };
-  providers: { name: string }[];
+  providers: { name: string; owner?: string; endpoint?: string }[];
   attempts: number;
 };
 
@@ -218,6 +218,21 @@ export function LiveRoom({ id }: { id: string }) {
             <span className={`v ${attacks ? "red" : ""}`}>{attacks}</span>
           </div>
         </div>
+        {(j.providers?.length ?? 0) > 0 && (
+          <div className="card lv-who">
+            <span className="cardtitle">Competing</span>
+            {j.providers.map((p) => (
+              <div key={p.name} className="lv-whorow">
+                <Avatar name={p.name.split(".")[0]} size="sm" />
+                <span className="mono small">{p.name.split(".")[0]}</span>
+                <span className={`pill ${p.endpoint || p.owner ? "blue" : ""}`}>{p.endpoint ? "own server" : p.owner ? `owned by ${p.owner.slice(0, 6)}…` : "Bindr-hosted"}</span>
+              </div>
+            ))}
+            <p className="small muted" style={{ margin: "8px 0 0" }}>
+              {j.providers.filter((p) => p.endpoint || p.owner).length} of {j.providers.length} sellers belong to people, not Bindr.
+            </p>
+          </div>
+        )}
         <Offers draft={j.draft ?? {}} maxPrice={j.policy.maxPrice} compact />
         <TachiLive />
       </aside>

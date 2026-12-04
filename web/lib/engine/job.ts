@@ -791,7 +791,20 @@ async function stepDeliver(job: Job) {
   const o = job.offers.find((x) => x.name === top)!;
   if (p.endpoint) {
     // The external agent delivers in its own Tachi transaction; Bindr checks the on-chain hash matches its report.
-    const { data: d } = await callAgent<{ report?: string; tx?: string; error?: string }>(p.endpoint, "deliver", { roomId: job.roomId, task: job.policy.task, terms: o.terms }, { timeoutMs: 120_000 });
+    const xs = specOf(job);
+    const xw = softOf(job);
+    const { data: d } = await callAgent<{ report?: string; tx?: string; error?: string }>(
+      p.endpoint,
+      "deliver",
+      {
+        roomId: job.roomId,
+        task: job.policy.task,
+        terms: o.terms,
+        ...(xs ? { data: xs } : {}),
+        ...(xw ? { software: publicSpec(xw), hidden: xw.tests.length - publicSpec(xw).tests.length, code: job.trials[top] } : {}),
+      },
+      { timeoutMs: 120_000 },
+    );
     if (!d.report) throw new Error(`${top} didn't deliver: ${d.error ?? "no report"}`);
     const r = await tachiCall<{ status: number; deliveryHash: Hex }>(addr("Bindr"), bindrAbi, "room", [BigInt(job.roomId!)]);
     if (r.status !== 3 || r.deliveryHash !== keccak256(stringToHex(d.report))) throw new Error(`${top}'s delivery isn't on Tachi yet`);

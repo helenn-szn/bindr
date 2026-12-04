@@ -1114,3 +1114,27 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
 .tq-hide { padding: 6px 10px; border-radius: 99px; border: 1px solid var(--line-2); background: none; color: var(--muted); font: 400 11px var(--mono); cursor: pointer; }
 .tq-hide.on { color: #f5c26b; border-color: rgba(245, 194, 107, .4); background: rgba(245, 194, 107, .08); }
 @media (max-width: 900px) { .svcpick { grid-template-columns: 1fr; } }
+.lv-whorow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; margin-top: 10px; }
+/* plain-language service forms */
+.presetpick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; }
+.presetpick button { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); cursor: pointer; font: inherit; }
+.presetpick button.on { border-color: var(--primary); background: var(--primary-dim); }
+.presetpick button.on strong { color: var(--primary); }
+.tq { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto minmax(0, 1fr) auto 28px; align-items: center; gap: 8px; }
+.tq input { width: 100%; font-family: var(--sans); font-size: 14px; }
+.tq-head { padding: 0 12px; border: 0; background: none; }
+.tq .dq-x { margin-left: 0; }
+.dq-sentence { font-size: 14px; }
+.dpreview { border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 12px; background: var(--panel-2); margin-bottom: 8px; }
+.dpreview-scroll { overflow-x: auto; margin-top: 6px; }
+.dpreview table { border-collapse: collapse; font-size: 12.5px; min-width: 100%; }
+.dpreview th, .dpreview td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+.dpreview th { color: var(--muted); font-weight: 500; }
+.dspec-raw { margin-bottom: 14px; }
+.dspec-raw summary { cursor: pointer; margin-bottom: 6px; }
+@media (max-width: 640px) {
+  .presetpick { grid-template-columns: 1fr; }
+  .tq { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) auto 28px; gap: 6px; }
+  .tq > .muted:not(.dq-n) { display: none; }
+  .tq-head { display: none; }
+}

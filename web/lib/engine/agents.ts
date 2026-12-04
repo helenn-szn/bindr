@@ -292,5 +292,13 @@ export async function writeCode(spec: { fn: string; description: string; tests: 
     return careless
       ? "function slugify(s) {\n  return s.toLowerCase().trim().split(' ').join('-');\n}"
       : "function slugify(s) {\n  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');\n}";
+  if (spec.fn === "titleCase")
+    return careless
+      ? "function titleCase(s) {\n  return s.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');\n}"
+      : "function titleCase(s) {\n  return String(s).split(' ').map(w => w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w).join(' ');\n}";
+  if (spec.fn === "countWords")
+    return careless
+      ? "function countWords(s) {\n  return s.trim() ? s.trim().split(/ +/).length : 0;\n}"
+      : "function countWords(s) {\n  const t = String(s).trim();\n  return t ? t.split(/\\s+/).length : 0;\n}";
   return `function ${spec.fn}() {\n  throw new Error("not implemented");\n}`;
 }

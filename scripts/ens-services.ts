@@ -22,9 +22,9 @@ const send = process.argv.includes("--send");
 const env = readEnv();
 if (!env.MNEMONIC) throw new Error("Run `npm run wallet` first.");
 const team = accountAt(env.MNEMONIC, 0);
+const registrar = accountAt(env.MNEMONIC, 20); // Bindr's sign-up flow gave it roles on people's agents' resolvers
 const transport = http(process.env.SEPOLIA_RPC ?? "https://ethereum-sepolia-rpc.publicnode.com");
 const pub = createPublicClient({ chain: sepolia, transport });
-const wallet = createWalletClient({ chain: sepolia, transport, account: team });
 const state = JSON.parse(readFileSync(new URL("../ens-state.json", import.meta.url), "utf8")) as {
   parent: { name: string; resolver: Address };
   agents: Record<string, { name: string; resolver: Address }>;
@@ -35,12 +35,13 @@ const dns = (name: string): Hex => toHex(packetToBytes(normalize(name)));
 const scan = (h: string) => `https://sepolia.etherscan.io/tx/${h}`;
 const text = (name: string, key: string) => pub.getEnsText({ name: normalize(name), key }).catch(() => null);
 
-async function setText(resolver: Address, name: string, key: string, value: string): Promise<string | undefined> {
+async function setText(resolver: Address, name: string, key: string, value: string, account = team): Promise<string | undefined> {
+  const wallet = createWalletClient({ chain: sepolia, transport, account });
   if ((await text(name, key)) === value) return void console.log(`  ✓ ${name}  ${key} already set`);
   if (!send) return void console.log(`  → ${name}  ${key} = ${value.length > 70 ? value.slice(0, 70) + "…" : value}`);
   const args = [dns(name), key, value] as const;
-  await pub.simulateContract({ address: resolver, abi: resolverAbi, functionName: "setText", args, account: team });
-  const est = await pub.estimateContractGas({ address: resolver, abi: resolverAbi, functionName: "setText", args, account: team });
+  await pub.simulateContract({ address: resolver, abi: resolverAbi, functionName: "setText", args, account });
+  const est = await pub.estimateContractGas({ address: resolver, abi: resolverAbi, functionName: "setText", args, account });
   const hash = await wallet.writeContract({ address: resolver, abi: resolverAbi, functionName: "setText", args, gas: (est * 140n) / 100n });
   const r = await pub.waitForTransactionReceipt({ hash });
   if (r.status !== "success") throw new Error(`setText ${key} failed: ${scan(hash)}`);
@@ -87,6 +88,21 @@ const SELLS: Record<string, string> = {
   nexus: "market-research,data-processing,software",
   scout: "market-research,data-processing,software",
 };
+// People's own sellers on their own servers sell everything their card lists (written with the registrar key).
+const PEOPLE: Record<string, string> = { freelance: "market-research,data-processing,software" };
+for (const [label, services] of Object.entries(PEOPLE)) {
+  const name = `${label}.${root}`;
+  const resolver = (await pub.getEnsResolver({ name: normalize(name) }).catch(() => null)) as Address | null;
+  if (!resolver) {
+    console.log(`  ✗ ${name}: no resolver`);
+    continue;
+  }
+  try {
+    out[label] = await setText(resolver, name, "bindr.service", services, registrar);
+  } catch (e) {
+    console.log(`  ✗ ${name}: the registrar key can't write here (${String((e as Error).message).slice(0, 80)})`);
+  }
+}
 for (const [label, services] of Object.entries(SELLS)) {
   const a = state.agents[label];
   if (!a) continue;

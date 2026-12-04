@@ -10,6 +10,7 @@ export async function GET(req: Request) {
       protocol: "bindr-external/1",
       runtime: "external",
       role: a.role,
+      services: a.role === "provider" ? a.services : undefined,
       name: a.name,
       title: a.title,
       persona: a.persona,
