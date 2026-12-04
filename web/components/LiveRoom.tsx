@@ -5,13 +5,16 @@ import { loadJob, saveJob, saveMyRoom } from "@/lib/local";
 import { MoneyLine } from "./Progress";
 import { RoomView } from "./RoomView";
 import { NegotiationScene } from "./NegotiationScene";
+import { LiveFeed } from "./LiveFeed";
 import type { Run } from "@/lib/data";
 
 type Job = Run & {
   id: string;
   stage: string;
   cursor: number;
+  turn?: number;
   error?: string;
+  draft?: Record<string, { price: number; hours: number; terms: string }>;
   providers: { name: string }[];
   attempts: number;
 };
@@ -115,6 +118,20 @@ export function LiveRoom({ id }: { id: string }) {
         />
         {j.error && <p className="small red" style={{ margin: "8px 0 0" }}>{j.stage === "failed" ? j.error : `Retrying: ${j.error}`}</p>}
       </div>
+      {(j.stage === "negotiate" || j.stage === "trial" || j.stage === "rank") && (
+        <LiveFeed
+          messages={j.negotiation ?? []}
+          draft={j.draft ?? {}}
+          maxPrice={j.policy.maxPrice}
+          typing={
+            j.stage === "negotiate" && j.providers?.[j.cursor]
+              ? (j.turn ?? 0) === 1
+                ? "procurement.bindr.eth"
+                : j.providers[j.cursor].name
+              : undefined
+          }
+        />
+      )}
       {j.steps.length > 0 && <RoomView run={j} hideProgress />}
     </div>
   );

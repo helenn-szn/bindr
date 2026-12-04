@@ -5,7 +5,7 @@ export default function NewRoom() {
   return (
     <>
       <TopBar crumbs={["My Rooms"]} title="New Room" />
-      <div className="page narrow">
+      <div className="page mid">
         <NewRoomForm />
       </div>
     </>

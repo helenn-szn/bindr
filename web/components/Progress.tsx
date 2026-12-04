@@ -21,12 +21,47 @@ export function Progress({ at, refunded, active }: { at: number; refunded?: bool
 
 export function MoneyLine({ locked, paid, to, refunded }: { locked: number; paid?: number; to?: string | null; refunded?: boolean }) {
   const n = (v: number) => v.toLocaleString("en-US");
-  if (refunded) return <p className="money">{n(locked)} locked → refunded in full to the treasury</p>;
-  if (paid == null) return <p className="money">{n(locked)} locked in escrow</p>;
+  const pct = paid != null && !refunded ? Math.max(2, Math.min(100, (paid / locked) * 100)) : 0;
   return (
-    <p className="money">
-      {n(locked)} locked → <b>{n(paid)}</b> paid{to ? ` to ${to}` : ""} → {n(locked - paid)} returned to the treasury
-    </p>
+    <div className="money">
+      <div className="mbar" aria-hidden>
+        {refunded ? (
+          <span className="seg back" style={{ width: "100%" }} />
+        ) : paid == null ? (
+          <span className="seg lock" style={{ width: "100%" }} />
+        ) : (
+          <>
+            <span className="seg paid" style={{ width: `${pct}%` }} />
+            <span className="seg back" style={{ width: `${100 - pct}%` }} />
+          </>
+        )}
+      </div>
+      <div className="mlegend">
+        <span>
+          <i className="k lock" />
+          <b className="w">{n(locked)}</b> sats locked
+        </span>
+        {refunded ? (
+          <span>
+            <i className="k back" />
+            refunded in full
+          </span>
+        ) : paid == null ? (
+          <span className="muted">waiting for an award</span>
+        ) : (
+          <>
+            <span>
+              <i className="k paid" />
+              <b>{n(paid)}</b> paid{to ? ` to ${to}` : ""}
+            </span>
+            <span>
+              <i className="k back" />
+              <b className="w">{n(locked - paid)}</b> returned
+            </span>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

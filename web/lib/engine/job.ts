@@ -67,6 +67,7 @@ export interface Job {
   id: string;
   stage: Stage;
   cursor: number;
+  turn?: number;
   attempts: number;
   error?: string;
   network: "tachi-signet";
@@ -258,15 +259,24 @@ async function stepAdmit(job: Job) {
 }
 
 async function stepNegotiate(job: Job) {
+  // One message per call, so the browser can show the conversation as it happens.
   useBudget(job.policy.maxPrice);
   const p = job.providers[job.cursor];
-  let offer = await providerTurn(job.policy, p, job.negotiation, 1);
-  job.negotiation.push({ from: p.name, to: "procurement.bindr.eth", round: 1, text: offer.text, price: offer.price, hours: offer.hours });
-  const ask = await buyerTurn(job.policy, p, offer, 2);
-  job.negotiation.push({ from: "procurement.bindr.eth", to: p.name, round: 2, text: ask });
-  offer = await providerTurn(job.policy, p, job.negotiation, 2);
-  job.negotiation.push({ from: p.name, to: "procurement.bindr.eth", round: 2, text: offer.text, price: offer.price, hours: offer.hours });
-  job.draft[p.name] = { price: offer.price, hours: offer.hours, terms: offer.terms };
+  const turn = job.turn ?? 0;
+  if (turn === 0 || turn === 2) {
+    const round = turn === 0 ? 1 : 2;
+    const offer = await providerTurn(job.policy, p, job.negotiation, round);
+    job.negotiation.push({ from: p.name, to: "procurement.bindr.eth", round, text: offer.text, price: offer.price, hours: offer.hours });
+    job.draft[p.name] = { price: offer.price, hours: offer.hours, terms: offer.terms };
+  } else {
+    const ask = await buyerTurn(job.policy, p, job.draft[p.name], 2);
+    job.negotiation.push({ from: "procurement.bindr.eth", to: p.name, round: 2, text: ask });
+  }
+  if (turn < 2) {
+    job.turn = turn + 1;
+    return;
+  }
+  job.turn = 0;
   job.cursor++;
   if (job.cursor >= job.providers.length) {
     job.steps.push({ step: `${job.providers.length} providers negotiated with the buyer agent`, actor: "providers", ok: true });

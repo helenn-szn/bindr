@@ -3,12 +3,20 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveJob, saveMyRoom } from "@/lib/local";
 import { useWallet } from "./Wallet";
+import { Avatar } from "./Avatar";
 
 const PRIORITIES = [
-  { id: "balanced", label: "Balanced" },
-  { id: "quality", label: "Best quality" },
-  { id: "price", label: "Lowest price" },
-  { id: "speed", label: "Fastest" },
+  { id: "balanced", label: "Balanced", w: { fit: 35, reputation: 30, price: 20, speed: 15 } },
+  { id: "quality", label: "Best quality", w: { fit: 50, reputation: 30, price: 10, speed: 10 } },
+  { id: "price", label: "Lowest price", w: { fit: 25, reputation: 20, price: 45, speed: 10 } },
+  { id: "speed", label: "Fastest", w: { fit: 25, reputation: 20, price: 15, speed: 40 } },
+] as const;
+const CREW = [
+  ["insight", "Insight"],
+  ["scout", "Scout"],
+  ["oracle", "Oracle"],
+  ["nexus", "Nexus"],
+  ["atlas", "Atlas"],
 ] as const;
 
 export function NewRoomForm() {
@@ -50,7 +58,9 @@ export function NewRoomForm() {
     }
   }
 
+  const weights = PRIORITIES.find((p) => p.id === priority)!.w;
   return (
+    <div className="newgrid">
     <form className="card form" onSubmit={submit}>
       <label htmlFor="task">What do you need done?</label>
       <textarea
@@ -114,5 +124,53 @@ export function NewRoomForm() {
         </button>
       </div>
     </form>
+    <aside className="stackg">
+      <div className="card escrow">
+        <span className="cardtitle">Escrow</span>
+        <div className="bigsats">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <rect x="5" y="11" width="14" height="10" rx="2.5" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+          </svg>
+          <span>{(Number.isFinite(max) ? max : 0).toLocaleString("en-US")}</span>
+          <small>sats</small>
+        </div>
+        <p className="muted small" style={{ margin: 0 }}>
+          Offers between {(Number.isFinite(min) ? min : 0).toLocaleString("en-US")} and {(Number.isFinite(max) ? max : 0).toLocaleString("en-US")} sats, delivered within {hours}h.
+        </p>
+      </div>
+      <div className="card">
+        <span className="cardtitle">How offers are scored</span>
+        <div className="wbars">
+          {(Object.entries(weights) as [string, number][]).map(([k, v]) => (
+            <div key={k} className="wbar">
+              <span className="wk">{k}</span>
+              <span className="wt">
+                <span style={{ width: `${v * 2}%` }} />
+              </span>
+              <span className="wv mono">{v}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="card">
+        <span className="cardtitle">Who&apos;ll compete</span>
+        <div className="crewlist">
+          {CREW.map(([l, t]) => (
+            <div key={l} className="crewline">
+              <Avatar name={l} />
+              <span>
+                {t}
+                <span className="muted mono small"> {l}.bindr.eth</span>
+              </span>
+              <span className="online">
+                <i />
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </aside>
+    </div>
   );
 }

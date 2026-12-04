@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Run } from "@/lib/data";
 import { label, short } from "@/lib/fleet";
 import { Tabs } from "./Tabs";
-import { AgentName } from "./Avatar";
+import { AgentName, Avatar } from "./Avatar";
 import { MoneyLine } from "./Progress";
 
 const EXPLORER = "https://signet.tachibtcscan.com";
@@ -44,7 +44,22 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
 
   const overview = (
     <div className="stackg">
-    <div className="card" hidden={hideProgress}>
+    <div className="card winnercard" hidden={hideProgress}>
+      {winner && (
+        <div className="winrow">
+          <Avatar name={winner} size="xl" />
+          <div>
+            <div className="cardtitle">{status === "Refunded" ? "Awarded, then refunded" : status === "Paid" ? "Won this Room" : "Awarded"}</div>
+            <div className="winname">{winner}</div>
+          </div>
+          {status === "Paid" && run.result && (
+            <div className="winamt">
+              <span className="mono">{n(run.result.price)}</span>
+              <small>sats paid</small>
+            </div>
+          )}
+        </div>
+      )}
       <MoneyLine
         locked={run.policy.maxPrice}
         paid={status === "Paid" && run.result ? Number(run.result.price) : undefined}
@@ -131,7 +146,37 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
     </div>
   );
 
-  const offers = (
+  const draft = Object.entries((run as Run & { draft?: Record<string, { price: number; hours: number; terms: string }> }).draft ?? {});
+  const offers = run.scores.length === 0 ? (
+    draft.length ? (
+      <div className="card flush">
+        <table>
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th className="r">Price</th>
+              <th className="r">Delivery</th>
+            </tr>
+          </thead>
+          <tbody>
+            {draft.map(([name, o]) => (
+              <tr key={name}>
+                <td>
+                  {name}
+                  <div className="muted small">{o.terms}</div>
+                </td>
+                <td className="num r">{n(o.price)}</td>
+                <td className="num r">{o.hours}h</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="foot">Latest offers from the negotiation. Scores appear once the evaluators rank them.</div>
+      </div>
+    ) : (
+      <p className="muted">No offers yet.</p>
+    )
+  ) : (
     <div className="stackg">
       <div className="card flush">
         <table>
@@ -369,7 +414,7 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
     <Tabs
       tabs={[
         { id: "overview", label: "Overview", content: overview },
-        { id: "offers", label: "Offers", count: run.offers.length, content: offers },
+        { id: "offers", label: "Offers", count: run.scores.length || draft.length, content: offers },
         { id: "messages", label: "Messages", count: run.negotiation?.length, content: messages },
         { id: "security", label: "Security", count: blocked.length, content: security },
         { id: "activity", label: "Activity", count: run.steps.length, content: activity },
