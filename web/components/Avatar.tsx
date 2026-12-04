@@ -26,7 +26,7 @@ export function agentColor(name: string) {
   return COLOR[k] ?? PALETTE[hash(k) % PALETTE.length];
 }
 
-function Face({ name, role }: { name: string; role?: string }) {
+export function Face({ name, role }: { name: string; role?: string }) {
   const k = key(name);
   const h = hash(k);
   const c = agentColor(name);

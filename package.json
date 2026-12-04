@@ -23,7 +23,9 @@
     "vercel:env": "tsx scripts/vercel-env.ts",
     "ens:evidence": "tsx scripts/ens-evidence.ts",
     "verify": "tsx scripts/verify.ts",
-    "ens:registrar": "tsx scripts/ens-registrar.ts"
+    "ens:registrar": "tsx scripts/ens-registrar.ts",
+    "rooms:settle": "tsx scripts/rooms-settle.ts",
+    "ens:avatars": "tsx scripts/ens-avatars.ts"
   },
   "dependencies": {
     "@ensdomains/ensjs": "^5.4.0",
