@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "./Sidebar";
+import { WalletProvider } from "./Wallet";
 
 type Ctx = { collapsed: boolean; mobileOpen: boolean; toggle: () => void; close: () => void };
 const ShellCtx = createContext<Ctx>({ collapsed: false, mobileOpen: false, toggle: () => {}, close: () => {} });
@@ -36,9 +37,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
     });
   };
 
-  if (path === "/") return <>{children}</>; // the landing page has no sidebar
+  if (path === "/") return <WalletProvider>{children}</WalletProvider>; // the landing page has no sidebar
 
   return (
+    <WalletProvider>
     <ShellCtx.Provider value={{ collapsed, mobileOpen, toggle, close: () => setMobileOpen(false) }}>
       <div className={`shell ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mopen" : ""}`}>
         <Sidebar />
@@ -46,5 +48,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="content">{children}</div>
       </div>
     </ShellCtx.Provider>
+    </WalletProvider>
   );
 }

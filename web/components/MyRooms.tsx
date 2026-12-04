@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { loadJob, myRooms, type MyRoom } from "@/lib/local";
+import { useWallet } from "./Wallet";
 
 
 type Status = { id: string; status: string; winnerName: string | null; price: number; maxPrice: number };
@@ -9,6 +10,17 @@ type Status = { id: string; status: string; winnerName: string | null; price: nu
 export function MyRooms() {
   const [list, setList] = useState<MyRoom[] | null>(null);
   const [status, setStatus] = useState<Record<string, Status>>({});
+  const [owned, setOwned] = useState<Status[]>([]);
+  const { address } = useWallet();
+
+  useEffect(() => {
+    setOwned([]);
+    if (!address) return;
+    fetch(`/api/rooms/mine?address=${address}`)
+      .then((r) => r.json())
+      .then((b: { rooms: Status[] }) => setOwned(b.rooms ?? []))
+      .catch(() => {});
+  }, [address]);
 
   useEffect(() => {
     const l = myRooms();
@@ -22,7 +34,9 @@ export function MyRooms() {
   }, []);
 
   if (list === null) return null;
-  if (!list.length)
+  const known = new Set(list.map((r) => r.roomId).filter(Boolean));
+  const fromWallet = owned.filter((r) => !known.has(r.id));
+  if (!list.length && !fromWallet.length)
     return (
       <div className="card empty">
         <h3>No rooms yet</h3>
@@ -35,6 +49,18 @@ export function MyRooms() {
 
   return (
     <div className="stackg">
+      {fromWallet.map((r) => (
+        <Link key={`w${r.id}`} href={`/rooms/${r.id}`} className="card roomcard">
+          <div className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap", alignItems: "flex-start" }}>
+            <b className="plain">Room #{r.id}</b>
+            <span className={`pill ${r.status === "Paid" ? "ok" : r.status === "Refunded" ? "bad" : "live"}`}>{r.status}</span>
+          </div>
+          <div className="muted small" style={{ marginTop: 6 }}>
+            Opened from your wallet{r.winnerName ? ` · ${r.winnerName}` : ""}
+            {r.status === "Paid" ? ` · paid ${r.price.toLocaleString("en-US")} · ${(r.maxPrice - r.price).toLocaleString("en-US")} returned to you` : ""}
+          </div>
+        </Link>
+      ))}
       {list.map((r) => {
         const s = r.roomId ? status[r.roomId] : undefined;
         const local = loadJob<{ stage: string; deliveryVerdict?: { approve: boolean } }>(r.jobId)?.job;

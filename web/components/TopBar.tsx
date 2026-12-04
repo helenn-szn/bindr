@@ -1,4 +1,5 @@
 import { MenuButton } from "./MenuButton";
+import { WalletButton } from "./WalletButton";
 
 export function TopBar({ crumbs, title, children }: { crumbs?: string[]; title: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -10,7 +11,10 @@ export function TopBar({ crumbs, title, children }: { crumbs?: string[]; title: 
           <div className="title">{title}</div>
         </div>
       </div>
-      {children ? <div className="row">{children}</div> : null}
+      <div className="row">
+        {children}
+        <WalletButton />
+      </div>
     </header>
   );
 }

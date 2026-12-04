@@ -430,3 +430,16 @@ button.secondary:hover { background: var(--hover); }
   .verdict.bad { display: none; }
   .verdict.ok { animation: none; opacity: 1; }
 }
+
+/* ---------- wallet ---------- */
+.wallet { position: relative; }
+.walletbtn { margin: 0; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); font: 600 13px var(--sans); cursor: pointer; white-space: nowrap; }
+.walletbtn:hover { background: var(--hover); }
+.walletbtn.on { font: 500 12.5px var(--mono); }
+.wdot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px var(--primary-dim); }
+.wmenu { position: absolute; right: 0; top: calc(100% + 8px); width: 280px; padding: 14px 16px 16px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 20px 50px -20px #000; z-index: 40; }
+.wrow { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.wrow .k { color: var(--muted); }
+.wfull { width: 100%; justify-content: center; margin-top: 14px; }
+.linkbtn { margin: 0; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px) { .walletbtn { height: 34px; padding: 0 10px; font-size: 12px; } .bar .row .btn.small { display: none !important; } }

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveJob, saveMyRoom } from "@/lib/local";
+import { useWallet } from "./Wallet";
 
 const PRIORITIES = [
   { id: "balanced", label: "Balanced" },
@@ -12,6 +13,7 @@ const PRIORITIES = [
 
 export function NewRoomForm() {
   const router = useRouter();
+  const { address, connect } = useWallet();
   const [task, setTask] = useState("");
   const [min, setMin] = useState(10_000);
   const [max, setMax] = useState(40_000);
@@ -28,7 +30,7 @@ export function NewRoomForm() {
       const r = await fetch("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority }),
+        body: JSON.stringify({ task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined }),
       });
       const body = await r.json();
       if (!r.ok) throw new Error(body.error ?? "Could not create the Room");
@@ -85,7 +87,20 @@ export function NewRoomForm() {
       {error && <p className="red small" style={{ marginBottom: 0 }}>{error}</p>}
       <div className="row formfoot">
         <span className="muted small">
-          {max.toLocaleString("en-US")} is locked in escrow. You get back whatever the winner doesn&apos;t charge, or all of it if the work is rejected.
+          {max.toLocaleString("en-US")} is locked in escrow. Whatever the winner doesn&apos;t charge (or all of it, if the work is rejected) goes{" "}
+          {address ? (
+            <>
+              to <span className="mono" style={{ whiteSpace: "nowrap", wordBreak: "normal" }}>{address.slice(0, 6)}…{address.slice(-4)}</span>.
+            </>
+          ) : (
+            <>
+              back to the treasury.{" "}
+              <button type="button" className="linkbtn" onClick={connect}>
+                Connect a wallet
+              </button>{" "}
+              to receive it yourself.
+            </>
+          )}
         </span>
         <button className="primary" disabled={busy}>
           {busy ? "Opening…" : "Open Room"}

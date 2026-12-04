@@ -33,6 +33,7 @@ export async function POST(req: Request) {
     maxPrice: max,
     maxDeliveryHours: hours,
     priority: (body.priority ?? "balanced") as NewRoom["priority"],
+    owner: typeof body.owner === "string" ? body.owner : undefined,
   });
   return Response.json({ job, mac: sign(job) });
 }

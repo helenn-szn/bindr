@@ -12,6 +12,7 @@ import {
   type Abi,
   type Address,
   type Hex,
+  isAddress,
 } from "viem";
 import { addr, tachiCall } from "../chain";
 import { bindrAbi as bAbi, registryAbi as rAbi } from "../data";
@@ -51,6 +52,7 @@ export interface NewRoom {
   maxPrice: number;
   maxDeliveryHours: number;
   priority: "balanced" | "quality" | "price" | "speed";
+  owner?: string;
 }
 
 export const PRIORITIES: Record<NewRoom["priority"], { label: string; weights: Policy["weights"] }> = {
@@ -71,6 +73,7 @@ export interface Job {
   router: string;
   policy: Policy;
   policyHash: Hex;
+  owner?: Address;
   startedAt: string;
   finishedAt?: string;
   roomId?: string;
@@ -139,6 +142,7 @@ export function createJob(input: NewRoom): Job {
     router: addr("Bindr"),
     policy,
     policyHash: hashJson(policy),
+    owner: input.owner && isAddress(input.owner) ? (input.owner as Address) : undefined,
     startedAt: new Date().toISOString(),
     steps: [],
     providers: [],
@@ -174,7 +178,7 @@ async function stepOpen(job: Job) {
   const cfg = {
     buyer: agent("procurement").tachi.address,
     token,
-    refundTo: treasury.address,
+    refundTo: job.owner ?? treasury.address,
     attester: agent("coordinator").tachi.address,
     minPrice: BigInt(p.minPrice),
     maxPrice: max,
