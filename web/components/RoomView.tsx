@@ -250,7 +250,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
           </tbody>
         </table>
         <div className="foot">
-          * No trusted ratings yet (neutral 50). Ranking signed by {run.rankingSigners.join(", ")}.
+          * Reputation comes from trusted ratings on Tachi, smoothed toward 50 until an agent has many (no ratings = 50). Ranking signed by {run.rankingSigners.join(", ")}.
         </div>
       </div>
       {run.trials && (

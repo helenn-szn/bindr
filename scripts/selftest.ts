@@ -1,0 +1,85 @@
+/**
+ * Bindr self-test: every service's checker, offline. No chain, no keys, no model.
+ *
+ * For each kind of work it plays a careful seller and a corner-cutting one (Scout's style) and shows that the
+ * buyer's checks pay the first and refuse the second; it also feeds the checkers hostile input (code that loops
+ * or reaches for the network, SVGs with scripts or outside links). Run: npm run selftest
+ */
+for (const k of ["GROQ_API_KEY", "GEMINI_API_KEY"]) delete process.env[k]; // scripted sellers only: same result every run
+
+const { SAMPLE_QUERIES, answersFrom, compare, deliverable: dataDeliverable, run, sampleCsv } = await import("../web/lib/services/data.ts");
+const { SOFTWARE_PRESETS, SCRIPTED, failures, publicSpec, runTests, validate: validateSoftware } = await import("../web/lib/services/software.ts");
+const { SAMPLE_DESIGN, SAMPLE_IMAGE, checkAll, deliverable: designDeliverable, scriptedKit, scriptedSvg } = await import("../web/lib/services/design.ts");
+const { DEFAULT_POLICY, score } = await import("../web/lib/engine/policy.ts");
+
+let pass = 0,
+  fail = 0;
+const check = (name: string, ok: boolean, detail = "") => {
+  ok ? pass++ : fail++;
+  console.log(`  ${ok ? "✓" : "✗"} ${name}${detail ? `  (${detail})` : ""}`);
+};
+
+console.log("\nSpreadsheet answers (data-processing)");
+{
+  const spec = { name: "sales.csv", csv: sampleCsv(), queries: SAMPLE_QUERIES };
+  const truth = run(spec);
+  const good = answersFrom(dataDeliverable(spec, run(spec), "careful"));
+  const bad = answersFrom(dataDeliverable(spec, run(spec, { careless: true }), "scout"));
+  check("careful seller's answers all match a re-run", compare(spec, good, truth).length === 0);
+  const wrong = compare(spec, bad, truth);
+  check("seller that drops incomplete rows is caught", wrong.length > 0, `${wrong.length} wrong`);
+  check("unreadable delivery is refused", compare(spec, answersFrom("no json here"), truth).length > 0);
+}
+
+console.log("\nSoftware development (code generation, debugging, API)");
+for (const p of SOFTWARE_PRESETS) {
+  const s = SCRIPTED[p.spec.fn];
+  check(`${p.title}: spec is valid`, validateSoftware(p.spec) === null);
+  check(`${p.title}: secret examples never reach sellers`, publicSpec(p.spec).tests.every((t) => !t.hidden) && publicSpec(p.spec).tests.length < p.spec.tests.length);
+  if (!s) continue;
+  const good = failures(await runTests(s.careful, p.spec.fn, p.spec.tests), p.spec);
+  const bad = failures(await runTests(s.careless, p.spec.fn, p.spec.tests), p.spec);
+  check(`${p.title} [${p.kind}]: careful code passes every example`, good.length === 0, good.join("; "));
+  check(`${p.title} [${p.kind}]: corner-cutting code is refused`, bad.length > 0, `${bad.length} failed`);
+}
+{
+  const t = [{ args: [1], expect: 1 }];
+  const loop = await runTests("function f(x){ while(true){} }", "f", t);
+  check("sandbox stops an infinite loop", !loop[0].pass && /interrupt/i.test(loop[0].error ?? ""), loop[0].error);
+  const net = await runTests("function f(x){ return typeof fetch + typeof require + typeof process }", "f", [{ args: [1], expect: "undefinedundefinedundefined" }]);
+  check("sandbox has no network, files or process", net[0].pass, net[0].got);
+}
+
+console.log("\nCreative & design (logo, image, brand kit)");
+for (const spec of [SAMPLE_DESIGN, SAMPLE_IMAGE, { ...SAMPLE_DESIGN, kind: "brand" as const }]) {
+  const art = (c: boolean) => (spec.kind === "brand" ? scriptedKit(spec, c) : { svg: scriptedSvg(spec, c) });
+  const good = checkAll(designDeliverable(spec, art(false), "careful"), spec);
+  const bad = checkAll(designDeliverable(spec, art(true), "scout"), spec);
+  check(`${spec.kind}: on-brief artwork passes every check`, good.length === 0, good.join("; "));
+  check(`${spec.kind}: stock template (wrong colours/name) is refused`, bad.length > 0, bad.join("; "));
+}
+{
+  const spec = { ...SAMPLE_DESIGN, colors: [] };
+  const evil = [
+    ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script><text>Lagos Bean Co.</text></svg>', "script"],
+    ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="x()"><text>Lagos Bean Co.</text></svg>', "event handler"],
+    ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image href="https://evil.example/t.png"/><text>Lagos Bean Co.</text></svg>', "outside link"],
+    ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g><text>Lagos Bean Co.</text></svg>', "broken file"],
+  ];
+  for (const [svg, what] of evil) check(`refuses an SVG with ${what}`, checkAll("```svg\n" + svg + "\n```", spec).length > 0);
+}
+
+console.log("\nRanking");
+{
+  const policy = { ...DEFAULT_POLICY, minPrice: 10_000, maxPrice: 40_000 };
+  const bid = (rep: { n: number; avg: number }) => score({ provider: "x", price: 25_000, deliveryHours: 8, fit: 80, reputation: rep } as never, policy as never);
+  const vet = bid({ n: 4, avg: 90 }).parts.reputation;
+  const newcomer = bid({ n: 0, avg: 0 }).parts.reputation;
+  check("a newcomer starts at neutral reputation", newcomer === 50, String(newcomer));
+  check("a few good ratings help but don't lock in a seller", vet > 50 && vet < 70, `4 ratings of 90 → ${vet}`);
+  const old = score({ provider: "x", price: 25_000, deliveryHours: 8, fit: 80, reputation: { n: 4, avg: 90 } } as never, { ...policy, reputationPrior: undefined } as never);
+  check("Rooms opened before smoothing still re-score the same", old.parts.reputation === 90);
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

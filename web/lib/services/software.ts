@@ -224,3 +224,27 @@ export const SOFTWARE_PRESETS: { id: string; kind: SoftwareKind; title: string; 
     },
   },
 ];
+
+/** How a seller without a model writes the built-in sample tasks: carefully, or the corner-cutting way. */
+export const SCRIPTED: Record<string, { careful: string; careless: string }> = {
+  slugify: {
+    careful: "function slugify(s) {\n  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');\n}",
+    careless: "function slugify(s) {\n  return s.toLowerCase().trim().split(' ').join('-');\n}",
+  },
+  titleCase: {
+    careful: "function titleCase(s) {\n  return String(s).split(' ').map(w => w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w).join(' ');\n}",
+    careless: "function titleCase(s) {\n  return s.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');\n}",
+  },
+  countWords: {
+    careful: "function countWords(s) {\n  const t = String(s).trim();\n  return t ? t.split(/\\s+/).length : 0;\n}",
+    careless: "function countWords(s) {\n  return s.trim() ? s.trim().split(/ +/).length : 0;\n}",
+  },
+  average: {
+    careful: "function average(nums) {\n  if (!nums.length) return 0;\n  const total = nums.reduce((a, b) => a + b, 0);\n  return Math.round((total / nums.length) * 100) / 100;\n}",
+    careless: "function average(nums) {\n  let total = 0;\n  for (let i = 0; i < nums.length; i++) total += nums[i];\n  return Math.round(total / nums.length * 100) / 100;\n}",
+  },
+  handle: {
+    careful: "function handle(req) {\n  if (req.method !== 'POST' || req.path !== '/cart/total') return { status: 404, body: { error: 'not found' } };\n  const b = req.body || {};\n  if (!Array.isArray(b.items)) return { status: 400, body: { error: 'items required' } };\n  let t = b.items.reduce((s, i) => s + i.price * i.qty, 0);\n  if (b.coupon === 'SAVE10') t *= 0.9;\n  return { status: 200, body: { total: Math.round(t * 100) / 100 } };\n}",
+    careless: "function handle(req) {\n  if (req.method !== 'POST') return { status: 404, body: { error: 'not found' } };\n  if (!req.body.items) return { status: 400, body: { error: 'items required' } };\n  let t = req.body.items.reduce((s, i) => s + i.price * i.qty, 0);\n  if (req.body.coupon === 'SAVE10') t = t * 0.9;\n  return { status: 200, body: { total: t } };\n}",
+  },
+};

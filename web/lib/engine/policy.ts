@@ -19,6 +19,7 @@ export const DEFAULT_POLICY = {
   negotiationMinutes: 120,
   weights: { fit: 35, reputation: 30, price: 20, speed: 15 } as { fit: number; reputation: number; price: number; speed: number },
   neutralReputation: 50, // score for an agent no trusted evaluator has rated yet
+  reputationPrior: 8, // ratings-worth of neutral weight: reputation counts fully only once an agent has many ratings
   minReputation: 40, // agents with trusted ratings below this are not admitted
   topN: 1,
   rankQuorum: 2, // of 3 ranking evaluators
@@ -73,7 +74,11 @@ export function score(b: Bid, p: Policy): Scored {
 
   const parts = {
     fit: clamp(b.fit),
-    reputation: b.reputation.n > 0 ? clamp(b.reputation.avg) : p.neutralReputation,
+    // Smoothed toward neutral until an agent has many ratings, so a few early wins don't lock in one seller forever.
+    reputation:
+      b.reputation.n > 0
+        ? clamp((b.reputation.avg * b.reputation.n + p.neutralReputation * (p.reputationPrior ?? 0)) / (b.reputation.n + (p.reputationPrior ?? 0)))
+        : p.neutralReputation,
     price: clamp((100 * (p.maxPrice - b.price)) / (p.maxPrice - p.minPrice)),
     speed: clamp((100 * (p.maxDeliveryHours - b.deliveryHours)) / p.maxDeliveryHours),
   };

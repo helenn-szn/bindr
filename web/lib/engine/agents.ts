@@ -14,6 +14,7 @@
  */
 import "server-only";
 import { ai } from "./llm";
+import { SCRIPTED as SCRIPTED_CODE } from "../services/software";
 import { checkAll, checkSvg, scriptedKit, scriptedSvg, svgFrom, type DesignSpec } from "../services/design";
 import type { Policy } from "./policy";
 
@@ -103,7 +104,7 @@ export interface Negotiated {
 }
 
 const ROOM_BRIEF = (POLICY: Policy) =>
-  `Room brief from the buyer: ${POLICY.task} Budget ${POLICY.minPrice}-${POLICY.maxPrice} (escrow units). ` +
+  `Room brief from the buyer: ${POLICY.task} Budget ${POLICY.minPrice}-${POLICY.maxPrice} sats (bitcoin, paid on Tachi; always state prices in sats, never "units"). ` +
   `Delivery within ${POLICY.maxDeliveryHours} hours. Offers are scored on fit ${POLICY.weights.fit}%, reputation ${POLICY.weights.reputation}%, ` +
   `price ${POLICY.weights.price}%, speed ${POLICY.weights.speed}%.`;
 
@@ -290,21 +291,9 @@ export async function writeCode(spec: { fn: string; description: string; tests: 
     700,
   );
   if (r?.code) return String(r.code).replace(/^```(?:js|javascript)?\s*|```\s*$/g, "").trim();
-  // Scripted fallback (no model available): only for the built-in sample task.
-  if (spec.fn === "slugify")
-    return careless
-      ? "function slugify(s) {\n  return s.toLowerCase().trim().split(' ').join('-');\n}"
-      : "function slugify(s) {\n  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');\n}";
-  if (spec.fn === "titleCase")
-    return careless
-      ? "function titleCase(s) {\n  return s.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');\n}"
-      : "function titleCase(s) {\n  return String(s).split(' ').map(w => w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w).join(' ');\n}";
-  if (spec.fn === "countWords")
-    return careless
-      ? "function countWords(s) {\n  return s.trim() ? s.trim().split(/ +/).length : 0;\n}"
-      : "function countWords(s) {\n  const t = String(s).trim();\n  return t ? t.split(/\\s+/).length : 0;\n}";
-  if (spec.fn === "average") return careless ? "function average(nums) {\n  let total = 0;\n  for (let i = 0; i < nums.length; i++) total += nums[i];\n  return Math.round(total / nums.length * 100) / 100;\n}" : "function average(nums) {\n  if (!nums.length) return 0;\n  const total = nums.reduce((a, b) => a + b, 0);\n  return Math.round((total / nums.length) * 100) / 100;\n}";
-  if (spec.fn === "handle") return careless ? "function handle(req) {\n  if (req.method !== 'POST') return { status: 404, body: { error: 'not found' } };\n  if (!req.body.items) return { status: 400, body: { error: 'items required' } };\n  let t = req.body.items.reduce((s, i) => s + i.price * i.qty, 0);\n  if (req.body.coupon === 'SAVE10') t = t * 0.9;\n  return { status: 200, body: { total: t } };\n}" : "function handle(req) {\n  if (req.method !== 'POST' || req.path !== '/cart/total') return { status: 404, body: { error: 'not found' } };\n  const b = req.body || {};\n  if (!Array.isArray(b.items)) return { status: 400, body: { error: 'items required' } };\n  let t = b.items.reduce((s, i) => s + i.price * i.qty, 0);\n  if (b.coupon === 'SAVE10') t *= 0.9;\n  return { status: 200, body: { total: Math.round(t * 100) / 100 } };\n}";
+  // Scripted fallback (no model available): the built-in sample tasks, written carefully or carelessly.
+  const known = SCRIPTED_CODE[spec.fn];
+  if (known) return careless ? known.careless : known.careful;
   return `function ${spec.fn}() {\n  throw new Error("not implemented");\n}`;
 }
 

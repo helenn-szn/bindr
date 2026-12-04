@@ -50,16 +50,24 @@ export function ProofCard({ txUrl, label = "Settlement" }: { txUrl?: string; lab
               {cut(hash)} ↗
             </a>
           </div>
-          <div className="kv">
-            <span className="k">Tachi epoch</span>
-            <span className="v">
-              #{p.epoch.toLocaleString("en-US")} · {p.epochStatus ?? p.state}
-            </span>
-          </div>
-          <div className="kv">
-            <span className="k">Bitcoin anchor</span>
-            <span className={`v ${p.bitcoinBlock ? "green" : "muted"}`}>{p.bitcoinBlock ? `block ${p.bitcoinBlock.toLocaleString("en-US")}` : "waiting for the next anchor"}</span>
-          </div>
+          <ol className="proofladder">
+            <li className={p.state === "committed" ? "done" : ""}>
+              <b>Committed on Tachi</b>
+              <span>{p.state}</span>
+            </li>
+            <li className={p.epochStatus === "closed" ? "done" : ""}>
+              <b>Sealed in epoch #{p.epoch.toLocaleString("en-US")}</b>
+              <span>{p.epochStatus === "closed" ? "closed: can't be rewritten" : p.epochStatus ?? "open"}</span>
+            </li>
+            <li className={p.hat ? "done" : ""}>
+              <b>HAT proof issued</b>
+              <span>{p.hat ? cut(p.hat.proof) : "not yet"}</span>
+            </li>
+            <li className={p.bitcoinBlock ? "done" : "wait"}>
+              <b>Anchored in Bitcoin</b>
+              <span>{p.bitcoinBlock ? `block ${p.bitcoinBlock.toLocaleString("en-US")}` : "pending: Tachi Signet anchors epochs to Bitcoin in batches"}</span>
+            </li>
+          </ol>
           <button className="prooftoggle small" onClick={() => setOpen((o) => !o)}>
             {open ? "Hide proof" : "Show proof"}
           </button>

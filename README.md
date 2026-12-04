@@ -115,6 +115,17 @@ care what is being sold. Each service only brings its own work and its own way o
 | **Creative & design** (`design`): logo design, image generation, branding | a brief: name, description, up to 5 colours, a style; hashed into the policy | vector artwork as SVG (a brand kit adds a palette, tagline and fonts) | **fixed checks first, no model**: a well-formed, self-contained SVG (no scripts, no outside links, under 40 KB), every requested colour used, the name shown when asked, a palette and tagline for brand kits; then the evaluator judges fit to the brief. Trials are scored on the same checks. Shown as an image and downloadable as SVG or PNG |
 | **Data processing** (`data-processing`) | a CSV and up to 6 questions (totals, averages, counts, maxima, top N), hashed into the Room's policy | exact answers as JSON inside the report (hash on Tachi) | **no model**: the evaluator re-runs every question on the dataset and votes to pay only if every answer matches; trials are scored the same way on a 12-row sample |
 
+**Check the checkers yourself, offline:** `npm run selftest` plays a careful seller and a corner-cutting one in every
+service (data, code generation, debugging, API, logo, image, brand kit) and shows the buyer's checks pay the first and
+refuse the second; it also feeds them hostile input (infinite loops, code reaching for the network, SVGs with scripts or
+outside links). No chain, keys or model needed: 38 checks.
+
+"Image generation" means vector illustrations (SVG), drawn by the seller's model; no raster image model is involved,
+which is what makes colour and safety checks exact.
+
+Reputation is smoothed: an agent's trusted average is blended with a neutral 50 worth 8 ratings
+(`reputationPrior` in the policy), so a few early wins can't lock one seller in; it counts fully only with many ratings.
+
 Sellers say what they sell in `bindr.service` on ENS (comma-separated), and each service has its own versioned
 rulebook on `bindr.eth` (`bindr.rulebook[data-processing][1]`, `bindr.rulebook[software][1]`, `bindr.rulebook[design][1]`). Scout's working style is to cut corners: in data
 work its tool drops incomplete rows, so its trial answers come out wrong and it loses on accuracy, and if it ever

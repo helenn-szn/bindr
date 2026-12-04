@@ -30,7 +30,7 @@ const FLOWS: Flow[] = [
   { icon: "debug", short: "Fix code that gives wrong answers", id: "code-debug", group: "Software development", label: "Debugging", hint: "Paste code that gives wrong answers. Paid only if the fixed code gets every example right.", service: SOFTWARE_SERVICE, code: "debug" },
   { icon: "api", short: "An endpoint: requests in, responses out", id: "code-api", group: "Software development", label: "API development", hint: "An API endpoint: requests in, responses out. Paid only if every request gets the right response.", service: SOFTWARE_SERVICE, code: "api" },
   { icon: "logo", short: "A logo in your colours", id: "design-logo", group: "Creative & design", label: "Logo design", hint: "A logo as a vector file (SVG) in your colours. Downloads as SVG or PNG.", service: DESIGN_SERVICE, design: "logo" },
-  { icon: "image", short: "An illustration from your description", id: "design-image", group: "Creative & design", label: "Image generation", hint: "An illustration drawn as vector art (SVG) from your description. Downloads as SVG or PNG.", service: DESIGN_SERVICE, design: "image" },
+  { icon: "image", short: "A vector illustration from your description", id: "design-image", group: "Creative & design", label: "Image generation", hint: "An illustration drawn as vector art (SVG) from your description. Downloads as SVG or PNG.", service: DESIGN_SERVICE, design: "image" },
   { icon: "brand", short: "Logo, palette, tagline and fonts", id: "design-brand", group: "Creative & design", label: "Branding", hint: "A brand kit: logo, colour palette, tagline and fonts.", service: DESIGN_SERVICE, design: "brand" },
 ];
 const presetFor = (k: SoftwareKind) => SOFTWARE_PRESETS.find((p) => p.kind === k)!.spec;
