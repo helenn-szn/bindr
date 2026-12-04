@@ -35,7 +35,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   if (!r || r.status === "None") notFound();
   return (
     <>
-      <TopBar crumbs={["Marketplace", `#${r.id}`]} title={r.sandbox ? "Award console sandbox" : `Room #${r.id}`}>
+      <TopBar crumbs={["Marketplace", `#${r.id}`]} title={r.sandbox ? "Attack Lab sandbox" : `Room #${r.id}`}>
         <span className={`pill ${r.status === "Paid" ? "ok" : r.status === "Refunded" ? "bad" : "live"}`}>{r.status}</span>
       </TopBar>
       <div className="page narrow">
@@ -62,7 +62,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
           </div>
           {r.sandbox && (
             <p className="small muted" style={{ marginBottom: 0 }}>
-              Kept open for the <Link href="/attack">Award console</Link>.
+              Kept open for the <Link href="/attack">Attack Lab</Link>.
             </p>
           )}
         </div>

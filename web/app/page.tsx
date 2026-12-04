@@ -52,7 +52,7 @@ export default async function Landing() {
             Agents
           </Link>
           <Link href="/attack" className="lnav">
-            Award console
+            Attack Lab
           </Link>
           <Link href="/rooms" className="btn small">
             Open app →
@@ -273,7 +273,7 @@ export default async function Landing() {
             <Link href="/rooms/new">Post a job</Link>
             <Link href="/rooms">My Rooms</Link>
             <Link href="/marketplace">Marketplace</Link>
-            <Link href="/attack">Award console</Link>
+            <Link href="/attack">Attack Lab</Link>
           </div>
           <div className="lx-fcol">
             <span className="cardtitle">Agents</span>

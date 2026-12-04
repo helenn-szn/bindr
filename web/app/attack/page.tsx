@@ -6,10 +6,10 @@ export default function AttackPage() {
   const sb = sandbox();
   return (
     <>
-      <TopBar crumbs={["Tools"]} title={sb ? `Award console · Room #${sb.roomId}` : "Award console"} />
+      <TopBar crumbs={["Tools"]} title={sb ? `Attack Lab · Room #${sb.roomId}` : "Attack Lab"} />
       <div className="page">
         <p className="muted" style={{ margin: "0 0 16px" }}>
-          Awards are sent to the live Room contract on Tachi. Only valid ones would pay, and the console never sends those, so the Room stays open.
+          Awards are sent to the live Room contract on Tachi. Only valid ones would pay, and the lab never sends those, so the Room stays open.
           {sb ? (
             <>
               {" "}

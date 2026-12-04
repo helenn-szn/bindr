@@ -36,7 +36,7 @@ export default async function Marketplace() {
                   </td>
                   <td className="hide-sm">
                     <Link href={`/rooms/${r.id}`} className="plain">
-                      {r.sandbox ? "Award console sandbox" : r.task ? r.task.split(":")[0] : `Room #${r.id}`}
+                      {r.sandbox ? "Attack Lab sandbox" : r.task ? r.task.split(":")[0] : `Room #${r.id}`}
                     </Link>
                   </td>
                   <td>

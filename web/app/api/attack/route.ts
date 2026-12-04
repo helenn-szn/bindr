@@ -26,7 +26,7 @@ function limited(ip: string) {
 }
 
 /**
- * Award console for the sandbox Room. `send: false` asks the contract's read-only failedRules;
+ * Attack Lab for the sandbox Room. `send: false` asks the contract's read-only failedRules;
  * `send: true` sends award() as a real Tachi transaction from the sandbox buyer key, but only
  * when the contract will refuse it, so the Room stays open for the next visitor.
  */
