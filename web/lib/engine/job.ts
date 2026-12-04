@@ -705,7 +705,7 @@ async function stepRank(job: Job) {
     }
     perEvaluator = Object.fromEntries(staffOf(job).rankers.map((e) => [e, { ...fit }]));
     job.steps.push({ step: `Evaluators ran each seller's code on the ${sw.tests.length} visible tests in a sandbox: ${Object.entries(fit).map(([n, f]) => `${label(n)} ${f}%`).join(", ")}`, actor: staffOf(job).rankers.join(", "), ok: true });
-  } else ({ fit, perEvaluator } = await scoreTrials(answers, staffOf(job).rankers));
+  } else ({ fit, perEvaluator } = await scoreTrials(answers, staffOf(job).rankers, job.policy.task));
   job.trialScores = perEvaluator;
   const roomId = BigInt(job.roomId!);
   const expiry = (await agent("treasury").tachi.chainTime()) + 3600n;

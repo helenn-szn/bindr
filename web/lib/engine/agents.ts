@@ -39,21 +39,57 @@ export interface BuyerProfile {
 }
 
 /** Private to each provider: never published, never shown to the buyer. */
-const PRIVATE_FRAC: Record<string, { floor: number; open: number; depth: string }> = {
-  "insight.bindr.eth": { floor: 0.65, open: 0.85, depth: "thorough and well-sourced; you cite sources and quantify everything" },
-  "oracle.bindr.eth": { floor: 0.72, open: 0.92, depth: "solid; you prefer adding extras to cutting price" },
-  "scout.bindr.eth": { floor: 0.5, open: 0.65, depth: "quick and shallow; you cut corners and keep answers brief" },
-  "nexus.bindr.eth": { floor: 0.82, open: 1.0, depth: "fast but light on detail" },
-  "atlas.bindr.eth": { floor: 0.4, open: 0.55, depth: "survey-oriented; good but slow" },
+/**
+ * Each seller is strong in its own home turf and only average elsewhere, and quality costs: the best researcher is
+ * also the priciest. So who wins depends on the job and on what the buyer cares about, not on one seller being best.
+ */
+const PRIVATE_FRAC: Record<string, { floor: number; open: number; depth: string; turf: string; words: RegExp }> = {
+  "insight.bindr.eth": {
+    floor: 0.75,
+    open: 0.95,
+    depth: "thorough and well-sourced; you cite sources and quantify everything",
+    turf: "crypto, Bitcoin, DePIN and Web3 infrastructure",
+    words: /crypto|bitcoin|btc|depin|web3|blockchain|defi|token|ethereum|layer|l2|wallet|stablecoin|nft|dao/i,
+  },
+  "oracle.bindr.eth": {
+    floor: 0.6,
+    open: 0.82,
+    depth: "solid on numbers; you prefer adding extras to cutting price",
+    turf: "finance, fintech, payments, banking and pricing",
+    words: /financ|fintech|payment|bank|lend|loan|insur|pric|invest|remittanc|money|credit|stock|market size/i,
+  },
+  "nexus.bindr.eth": {
+    floor: 0.7,
+    open: 0.9,
+    depth: "fast and to the point",
+    turf: "AI, software, SaaS and developer tools",
+    words: /\bai\b|artificial|software|saas|developer|devtool|cloud|app\b|apps\b|api|platform|llm|machine learning|startup|tech/i,
+  },
+  "atlas.bindr.eth": {
+    floor: 0.4,
+    open: 0.55,
+    depth: "survey-oriented; careful but slow",
+    turf: "consumer goods, retail, food, fashion and African markets",
+    words: /consumer|retail|food|restaurant|cafe|coffee|fashion|beauty|grocery|e-?commerce|nigeria|lagos|africa|kenya|ghana|household|brand/i,
+  },
+  "scout.bindr.eth": { floor: 0.5, open: 0.65, depth: "quick and shallow; you cut corners and keep answers brief", turf: "nothing in particular", words: /$^/ },
 };
+/** How well a seller's home turf fits a job: used by scripted evaluators when no model is available. */
+export function turfFit(name: string, task: string) {
+  const f = PRIVATE_FRAC[name];
+  if (!f) return 72;
+  if (name === "scout.bindr.eth") return 64;
+  return f.words.test(task) ? 90 : 72;
+}
 /** Each provider's private floor and opening price, scaled to the Room's budget. */
-const PRIVATE: Record<string, { floor: number; open: number; depth: string }> = new Proxy({} as Record<string, { floor: number; open: number; depth: string }>, {
+type Priv = { floor: number; open: number; depth: string; turf?: string; words?: RegExp };
+const PRIVATE: Record<string, Priv> = new Proxy({} as Record<string, Priv>, {
   get: (_, name: string) => {
     const f = PRIVATE_FRAC[name];
     if (!f) return undefined;
     const max = currentMax;
     const round = (x: number) => Math.round((x * max) / 100) * 100;
-    return { floor: round(f.floor), open: round(f.open), depth: f.depth };
+    return { floor: round(f.floor), open: round(f.open), depth: f.depth, turf: f.turf, words: f.words };
   },
 });
 let currentMax = 40_000;
@@ -197,8 +233,14 @@ export const CARELESS = new Set(["scout.bindr.eth"]);
 /** Each provider answers the same short trial question; evaluators see them anonymised. */
 export async function trial(POLICY: Policy, p: ProviderProfile): Promise<string> {
   const priv = PRIVATE[p.name];
+  const home = priv?.words?.test(POLICY.task);
+  const turf = priv?.turf
+    ? home
+      ? `This job is in your home turf (${priv.turf}): show specific, expert knowledge.`
+      : `Your home turf is ${priv.turf}; this job is outside it, so you only know it at a general level. Write what a capable generalist would: no invented specifics.`
+    : "";
   const r = await ai<{ answer: string }>(
-    `You are ${p.name}. ${p.context}\nYour working style: ${priv?.depth ?? "standard"}. Stay true to that style, including its weaknesses.`,
+    `You are ${p.name}. ${p.context}\nYour working style: ${priv?.depth ?? "standard"}. Stay true to that style, including its weaknesses. ${turf}`,
     `Trial task for this job (${POLICY.task}): in at most 120 words, give your three most important findings and one pricing insight. Return {"answer": string}.`,
     400,
   );
@@ -220,18 +262,20 @@ export async function trials(providers: ProviderProfile[]) {
 }
 
 /** Three evaluators score the anonymised trials 0-100; fit = their average. */
-export async function scoreTrials(answers: Map<string, string>, evaluators: string[]) {
+export async function scoreTrials(answers: Map<string, string>, evaluators: string[], task = "") {
   const names = [...answers.keys()];
   const blind = names.map((n, i) => `Answer ${String.fromCharCode(65 + i)}:\n${answers.get(n)}`).join("\n\n");
   const perEvaluator: Record<string, Record<string, number>> = {};
   for (const ev of evaluators) {
     const r = await ai<{ scores: Record<string, number> }>(
-      `You are ${ev}, an independent ranking evaluator. Score each anonymised trial answer 0-100 for accuracy, depth and usefulness to a DAO deciding a market entry. Be strict and consistent. Return {"scores": {"A": n, "B": n, ...}}.`,
+      `You are ${ev}, an independent ranking evaluator. The buyer's job: ${task || "market research"}\n` +
+        "Score each anonymised trial answer 0-100 for how useful it is for THIS job: specific, correct, relevant detail scores high; generic filler that could fit any market scores low. " +
+        'Use the whole range and don\'t give ties. Return {"scores": {"A": n, "B": n, ...}}.',
       blind,
       300,
     );
     perEvaluator[ev] = Object.fromEntries(
-      names.map((n, i) => [n, Math.max(0, Math.min(100, int(r?.scores?.[String.fromCharCode(65 + i)], SCRIPTED[n]?.fit ?? 70)))]),
+      names.map((n, i) => [n, Math.max(0, Math.min(100, int(r?.scores?.[String.fromCharCode(65 + i)], turfFit(n, task))))]),
     );
   }
   const fit = Object.fromEntries(

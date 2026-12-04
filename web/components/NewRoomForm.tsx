@@ -108,7 +108,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const sellers = crew.filter((a) => (a.service ?? "market-research").split(",").map((x) => x.trim()).includes(service));
   const [min, setMin] = useState(10_000);
   const [max, setMax] = useState(40_000);
-  const [hours, setHours] = useState(12);
+  const [hours, setHours] = useState(24);
   const [unit, setUnit] = useState<Unit>("sats");
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]["id"]>("balanced");
   const [busy, setBusy] = useState(false);
