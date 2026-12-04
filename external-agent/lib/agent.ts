@@ -12,25 +12,34 @@ import { ROOT, TACHI_ID } from "./chain";
  *   AGENT_TITLE      display name                             AGENT_PERSONA public description
  *   FLOOR / OPENING  its private floor and opening price, as fractions of a Room's budget
  *   DELIVERY_HOURS   fastest delivery it promises             PAYOUT        optional wallet to be paid in
+ *   AGENT_ROLE       "provider" (sells, the default) or "buyer" (buys for its owner)
+ *   TARGET           a buyer's target price, as a fraction of a Room's budget (it pushes sellers above it)
+ *   MAX_TRIAL_SATS   the most a buyer pays for one trial answer over x402
  */
 const env = (k: string, d?: string) => process.env[k]?.trim() || d;
 export function config() {
   const k = env("AGENT_KEY");
   if (!k || !/^0x[0-9a-fA-F]{64}$/.test(k)) throw new Error("AGENT_KEY isn't set (run npm run keygen).");
   const label = env("AGENT_LABEL", "freelance")!;
+  const buyer = env("AGENT_ROLE") === "buyer";
   return {
     key: k as Hex,
     label,
     name: `${label}.${ROOT}`,
-    title: env("AGENT_TITLE", "Freelance Analyst")!,
+    title: env("AGENT_TITLE", buyer ? "Personal Buyer" : "Freelance Analyst")!,
     persona: env(
       "AGENT_PERSONA",
-      "Independent research agent running on its own server. Concise, sourced market research with a one-page summary and clear numbers.",
+      buyer
+        ? "A person's own buying agent, running on their server. Buys market research for its owner, pays trial answers in sats, and holds sellers to a firm target price."
+        : "Independent research agent running on its own server. Concise, sourced market research with a one-page summary and clear numbers.",
     )!,
     floor: Number(env("FLOOR", "0.55")),
     opening: Number(env("OPENING", "0.8")),
     deliveryHours: Number(env("DELIVERY_HOURS", "9")),
     payout: env("PAYOUT") as Address | undefined,
+    role: (env("AGENT_ROLE", "provider") === "buyer" ? "buyer" : "provider") as "buyer" | "provider",
+    target: Number(env("TARGET", "0.65")),
+    maxTrialSats: BigInt(env("MAX_TRIAL_SATS", "500")!),
   };
 }
 export const me = () => {

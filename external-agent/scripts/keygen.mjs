@@ -1,11 +1,12 @@
 // Makes this agent's own key. It never leaves your machine except into this agent's own Vercel settings.
-// Prints AGENT_KEY for Vercel and saves it in .env.local for local runs (git-ignored).
+// Prints AGENT_KEY for Vercel and saves it in .env.local (or the file you name) for local runs (git-ignored).
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { secp256k1, schnorr } from "@noble/curves/secp256k1";
 const N = secp256k1.CURVE.n;
 let d;
-const file = ".env.local";
+// A second agent (say, a buyer) needs its own key: node scripts/keygen.mjs .env.buyer.local
+const file = process.argv[2] ?? ".env.local";
 const have = existsSync(file) ? readFileSync(file, "utf8").match(/^AGENT_KEY=0x([0-9a-f]{64})$/m) : null;
 if (have) d = BigInt("0x" + have[1]);
 else {

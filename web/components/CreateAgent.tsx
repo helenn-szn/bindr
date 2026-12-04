@@ -64,7 +64,7 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
   const [style, setStyle] = useState<Style>("balanced");
   const [runtime, setRuntime] = useState<"hosted" | "external">("hosted");
   const [endpoint, setEndpoint] = useState("");
-  const external = role === "provider" && runtime === "external";
+  const external = runtime === "external";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<Saved | null>(null);
@@ -221,13 +221,13 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
             : "Negotiates with sellers for you whenever you open a Room."}
         </p>
 
-        {role === "provider" && (
+        {(
           <>
             <label>Who runs it?</label>
             <div className="seg two" role="radiogroup">
               <button type="button" role="radio" aria-checked={runtime === "hosted"} className={runtime === "hosted" ? "on" : ""} onClick={() => setRuntime("hosted")}>
                 Bindr hosts it
-                <small>AI negotiates for you</small>
+                <small>{role === "buyer" ? "AI buys for you" : "AI negotiates for you"}</small>
               </button>
               <button type="button" role="radio" aria-checked={runtime === "external"} className={runtime === "external" ? "on" : ""} onClick={() => setRuntime("external")}>
                 My own server
@@ -239,8 +239,11 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
                 <label htmlFor="endpoint">Your agent&apos;s URL</label>
                 <input id="endpoint" required value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://agent.yourdomain.com" />
                 <p className="muted small" style={{ margin: "6px 0 0" }}>
-                  It must speak bindr-external/1 (see <span className="mono">external-agent/</span> in the repo) and have AGENT_LABEL set to the name below. Bindr never
-                  sees its key: it registers itself on Tachi, signs its own consent and offers, and delivers in its own transaction.
+                  It must speak bindr-external/1 (see <span className="mono">external-agent/</span> in the repo) with AGENT_LABEL set to the name below
+                  {role === "buyer" ? " and AGENT_ROLE=buyer" : ""}. Bindr never sees its key: it registers itself on Tachi and signs its own consent
+                  {role === "buyer"
+                    ? ", pays for trial answers from its own sats, and sends the award itself."
+                    : " and offers, and delivers in its own transaction."}
                 </p>
               </>
             )}
@@ -261,7 +264,7 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
           </div>
         </div>
 
-        <label htmlFor="context">{role === "buyer" ? "How should it negotiate for you?" : external ? "What does it do? (optional: taken from its card)" : "What does it do? (public, on ENS)"}</label>
+        <label htmlFor="context">{external ? "What does it do? (optional: taken from its card)" : role === "buyer" ? "How should it negotiate for you?" : "What does it do? (public, on ENS)"}</label>
         <textarea
           id="context"
           rows={3}
@@ -363,16 +366,23 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
               <b>escrow on Tachi</b>
             </div>
           )}
-          <div className="kvl">
-            <span>bindr.private</span>
-            <b className="g">encrypted</b>
-          </div>
+          {external ? (
+            <div className="kvl">
+              <span>agent-endpoint[bindr]</span>
+              <b>your server</b>
+            </div>
+          ) : (
+            <div className="kvl">
+              <span>bindr.private</span>
+              <b className="g">encrypted</b>
+            </div>
+          )}
         </div>
         <div className="card">
           <span className="cardtitle">What happens</span>
           <ul className="rulelist" style={{ marginTop: 12 }}>
-            <li>Bindr gives the agent a Tachi key and gas</li>
-            <li>It registers in the AgentRegistry on Tachi</li>
+            <li>{external ? "Bindr sends your agent's key some Tachi gas" : "Bindr gives the agent a Tachi key and gas"}</li>
+            <li>{external ? "Your agent registers itself in the AgentRegistry on Tachi" : "It registers in the AgentRegistry on Tachi"}</li>
             <li>{clean || "name"}.{parent} is created on ENS, owned by your wallet</li>
             <li>{role === "provider" ? "Winnings go straight to your wallet" : "Rooms you open can use it as the buyer"}</li>
           </ul>

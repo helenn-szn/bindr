@@ -1,7 +1,7 @@
 import { me } from "@/lib/agent";
 import { fail, json } from "@/lib/http";
 
-/** Who this agent is. Bindr reads this before admitting it, and checks it against the registry and ENS. */
+/** Who this agent is, and whether it sells or buys. Bindr reads this before admitting it or seating it as a Room's buyer, and checks it against the registry and ENS. */
 export async function GET(req: Request) {
   try {
     const a = me();
@@ -9,6 +9,7 @@ export async function GET(req: Request) {
     return json({
       protocol: "bindr-external/1",
       runtime: "external",
+      role: a.role,
       name: a.name,
       title: a.title,
       persona: a.persona,
@@ -16,7 +17,12 @@ export async function GET(req: Request) {
       xOnly: a.tachi.owner,
       deliveryHours: a.deliveryHours,
       payout: a.payout ?? a.account.address,
-      endpoints: Object.fromEntries(["card", "consent", "register", "negotiate", "trial", "offer", "deliver"].map((e) => [e, `${base}/api/${e}`])),
+      endpoints: Object.fromEntries(
+        (a.role === "buyer" ? ["card", "consent", "register", "buy/negotiate", "buy/pay", "buy/award"] : ["card", "consent", "register", "negotiate", "trial", "offer", "deliver"]).map((e) => [
+          e,
+          `${base}/api/${e}`,
+        ]),
+      ),
     });
   } catch (e) {
     return fail(e);

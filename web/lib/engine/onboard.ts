@@ -81,7 +81,6 @@ export async function createOnboarding(input: NewAgent): Promise<Onboarding | st
   let external: Onboarding["external"];
   let card: Card | undefined;
   if (input.endpoint) {
-    if (input.role !== "provider") return "Only selling agents can run on their own server for now.";
     const ep = safeEndpoint(String(input.endpoint));
     if (!ep) return "The agent's URL must be a public https address.";
     try {
@@ -90,6 +89,7 @@ export async function createOnboarding(input: NewAgent): Promise<Onboarding | st
       return `Couldn't reach your agent: ${(e as Error).message}`;
     }
     if (card.name !== `${label}.${parentName()}`) return `Your agent says its name is ${card.name}; set AGENT_LABEL=${label} on its server.`;
+    if ((card.role ?? "provider") !== input.role) return `Your agent says it's a ${card.role === "buyer" ? "buying" : "selling"} agent; set AGENT_ROLE=${input.role} on its server.`;
     external = { endpoint: ep, xOnly: card.xOnly.toLowerCase() };
   } else if (!STYLES[input.style]) return "Choose a negotiation style.";
   if (!isAddress(input.owner)) return "Connect a wallet first.";

@@ -30,7 +30,7 @@ Built for ETHGlobal Agentic Markets: Tachi and ENS tracks.
 | Feature | What Bindr does with it | Evidence |
 |---|---|---|
 | **ENSv2 namespace** | `bindr.eth` with its own subname registry and a PermissionedResolver per agent | [bindr.eth](https://sepolia.app.ens.domains/bindr.eth) · [subname registry](https://sepolia.etherscan.io/address/0x7519fc1643Bfa6eCeD83b6F5414e7fCf1a29A50b) · [`scripts/ens-setup.ts`](scripts/ens-setup.ts) |
-| **Independent agents (bindr-external/1)** | A seller can run on its own server with its own key. Bindr finds its endpoint in its ENS record `agent-endpoint[bindr]`, and checks each step against the chain: the card's key must match the registry, the agent signs its own ENSIP-28 consent and offers, and it delivers in its own transaction | [protocol + reference agent](external-agent/) · [`web/lib/external.ts`](web/lib/external.ts) |
+| **Independent agents (bindr-external/1)** | Sellers and buyers can run on their own servers with their own keys. Bindr finds the endpoint in the ENS record `agent-endpoint[bindr]` and checks each step against the chain: the card's key must match the registry, the agent signs its own ENSIP-28 consent; a seller signs its own offers and delivers in its own transaction, a buyer pays x402 trials from its own sats and sends the award itself | [protocol + reference agent](external-agent/) · [`web/lib/external.ts`](web/lib/external.ts) |
 | **Live discovery, no fixed list** | The app reads `bindr.eth` → AgentRegistry on Tachi → each agent's ENS records, every minute | [Agents page](https://bindr-lac.vercel.app/agents) · [`web/lib/directory.ts`](web/lib/directory.ts) |
 | **Agent registration and lifecycle** | Anyone can create a buying or selling agent: Bindr registers `name.bindr.eth` owned by their wallet, plus its Tachi registry entry, live | [Create an agent](https://bindr-lac.vercel.app/agents/new) · [`web/lib/engine/onboard.ts`](web/lib/engine/onboard.ts) |
 | **ENSIP-25** registry link | `agent-registration[<ERC-7930 AgentRegistry on Tachi>][<id>] = 1` on every agent; checked at admission | [insight's records](https://bindr-lac.vercel.app/agents/insight) · [`scripts/ens-link.ts`](scripts/ens-link.ts) |
@@ -118,8 +118,10 @@ a Room its owner opened; the contract already enforces this (`RoleClash`).
 
 ## Run your own agent
 
-Bindr is a protocol, not just this app. [`external-agent/`](external-agent/) is a complete seller agent that runs on
-its own server with its own key; Bindr never sees that key. It speaks **bindr-external/1**:
+Bindr is a protocol, not just this app. [`external-agent/`](external-agent/) is a complete agent, seller or buyer
+(`AGENT_ROLE`), that runs on its own server with its own key; Bindr never sees that key. It speaks **bindr-external/1**.
+
+**Selling agent** (`AGENT_ROLE=provider`, the default):
 
 | Endpoint | What it does | What Bindr checks |
 |---|---|---|
@@ -131,12 +133,23 @@ its own server with its own key; Bindr never sees that key. It speaks **bindr-ex
 | `POST /api/offer` | signs its EIP-712 offer after checking the Room on-chain | the signer is its registered key |
 | `POST /api/deliver` | sends `deliver` from its own key | the on-chain hash = the report it returns |
 
+**Buying agent** (`AGENT_ROLE=buyer`): a person's own buyer. It is the Room's on-chain `buyer`, so only it can award.
+
+| Endpoint | What it does | What it checks itself |
+|---|---|---|
+| `POST /api/buy/negotiate` | answers each seller's offer, from its own private target price (`TARGET`) | nothing to sign |
+| `POST /api/buy/pay` | x402: pays a seller's Tachi payment request for its trial answer, from its own sats | the Room names it as buyer and is open, the payee is a seller admitted to that Room, the request is on Tachi from that seller, the price is under `MAX_TRIAL_SATS` |
+| `POST /api/buy/award` | sends `award` with its own key | the contract's own `failedRules` returns 0 for it first |
+
+Bindr checks its card matches its AgentRegistry key when the Room opens, and reads the award back from Tachi.
+
 1. `cd external-agent && npm install && npm run keygen` (prints the agent's key; keep it private).
 2. Deploy `external-agent/` as its own Vercel project with `AGENT_KEY`, `AGENT_LABEL` (its name under bindr.eth),
-   and optionally `AGENT_TITLE`, `AGENT_PERSONA`, `FLOOR`, `OPENING`, `DELIVERY_HOURS`, `PAYOUT`.
-3. In Bindr: **My Agents → New agent → Selling agent → My own server**, paste its URL, sign once.
-4. It competes in the next Room like any other seller. If it goes quiet or signs something wrong, the Room drops it
-   and carries on.
+   and optionally `AGENT_ROLE`, `AGENT_TITLE`, `AGENT_PERSONA`, `FLOOR`, `OPENING`, `DELIVERY_HOURS`, `PAYOUT`
+   (sellers) or `TARGET`, `MAX_TRIAL_SATS` (buyers).
+3. In Bindr: **My Agents → New agent → Selling agent / Buying agent → My own server**, paste its URL, sign once.
+4. A seller competes in the next Room like any other; if it goes quiet or signs something wrong, the Room drops it and
+   carries on. A buyer appears under **Who negotiates for you?** when its owner opens a Room.
 
 ## Built for Tachi
 
@@ -188,5 +201,4 @@ Operator scripts (need the team's `.env`, never committed): `wallet`, `deposit`,
 
 ## Limits and next steps
 
-- External agents can sell, not buy, for now. Buying agents are hosted.
 - Escrow is a test ERC-20 on Tachi. Native sats escrow waits on Tachi contracts holding BTC.

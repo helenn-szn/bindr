@@ -43,7 +43,16 @@ const tokenAbi = parseAbi([
 // ---------------------------------------------------------------- staff, found on ENS
 // The buyer, coordinator, rankers and delivery evaluator are not a fixed list: they're the agents in the
 // AgentRegistry on Tachi whose ENS records give that bindr.role, and whose registry key this server holds.
-type Staff = { buyer: string; coordinator: string; rankers: string[]; delivery: string };
+type Staff = {
+  buyer: string;
+  coordinator: string;
+  rankers: string[];
+  delivery: string;
+  /** Set when the buyer is a person's agent on its own server (bindr-external/1): Bindr never holds its key. */
+  buyerEndpoint?: string;
+  buyerAddress?: string;
+  buyerXOnly?: string;
+};
 
 async function findStaff(quorum: number, buyerChoice?: string, owner?: string): Promise<Staff> {
   const dir = await directory();
@@ -57,15 +66,25 @@ async function findStaff(quorum: number, buyerChoice?: string, owner?: string): 
     return a.name;
   };
   let buyer = pick("buyer");
+  let ext: Pick<Staff, "buyerEndpoint" | "buyerAddress" | "buyerXOnly"> = {};
   if (buyerChoice) {
-    const b = usable("buyer", false).find((a) => a.name === buyerChoice);
+    const b = byRole(dir, "buyer").find((a) => a.name === buyerChoice);
     if (!b) throw new Error(`${buyerChoice} isn't a buying agent on ENS.`);
     if (!owner || b.ownerWallet?.toLowerCase() !== owner.toLowerCase()) throw new Error(`${buyerChoice} isn't owned by the wallet opening this Room.`);
+    if (!canSign(b.label, [b.account, b.owner])) {
+      // A buyer on its own server: its card must name the key registered on Tachi.
+      const ep = b.endpoint ? safeEndpoint(b.endpoint) : null;
+      if (!ep) throw new Error(`${buyerChoice} has no key here and no endpoint on ENS.`);
+      const card = await readCard(ep);
+      if (card.name !== b.name || (card.role ?? "provider") !== "buyer") throw new Error(`${ep} doesn't answer as the buying agent ${b.name}.`);
+      if (card.address.toLowerCase() !== String(b.account).toLowerCase()) throw new Error(`${b.name}'s card key doesn't match the AgentRegistry.`);
+      ext = { buyerEndpoint: ep, buyerAddress: card.address, buyerXOnly: card.xOnly.toLowerCase() };
+    }
     buyer = b.name;
   }
   const rankers = usable("ranker").map((a) => a.name);
   if (rankers.length < quorum) throw new Error(`Found ${rankers.length} ranking evaluators on ENS, need at least ${quorum}.`);
-  return { buyer, coordinator: pick("coordinator"), rankers, delivery: pick("delivery") };
+  return { buyer, coordinator: pick("coordinator"), rankers, delivery: pick("delivery"), ...ext };
 }
 /** The buyer's persona and private style, for its AI. */
 async function buyerProfile(job: Job): Promise<BuyerProfile> {
@@ -92,6 +111,15 @@ const staffOf = (job: Job) => {
   if (!job.staff) throw new Error("Room staff not resolved yet");
   return job.staff;
 };
+/** The buyer's Tachi address: its card's key if it runs on its own server, otherwise the key this server holds. */
+const buyerAddress = (job: Job) => (staffOf(job).buyerAddress ?? agent(label(staffOf(job).buyer)).tachi.address) as Address;
+const roomInfo = (job: Job) => ({
+  id: job.roomId,
+  task: job.policy.task,
+  minPrice: job.policy.minPrice,
+  maxPrice: job.policy.maxPrice,
+  maxDeliveryHours: job.policy.maxDeliveryHours,
+});
 const signersOf = (job: Job) => staffOf(job).rankers.slice(0, job.policy.rankQuorum ?? 2);
 
 export const STAGES = ["open", "admit", "negotiate", "trial", "rank", "award", "deliver", "verify", "rate", "done"] as const;
@@ -140,6 +168,8 @@ export interface Job {
   owner?: Address;
   startedAt: string;
   finishedAt?: string;
+  buyerFunded?: boolean;
+  awardTx?: string;
   roomId?: string;
   config?: Record<string, string | number>;
   steps: Step[];
@@ -258,6 +288,18 @@ async function stepOpen(job: Job) {
       ok: true,
     });
     job.steps.push({ step: `Rules: ${p.template}`, actor: job.staff.coordinator, ok: true });
+    if (job.staff.buyerEndpoint)
+      job.steps.push({ step: `${job.staff.buyer} runs on its own server (${new URL(job.staff.buyerEndpoint).host}); its card matches its registered key`, actor: job.staff.coordinator, ok: true });
+  }
+  if (job.staff.buyerXOnly && !job.buyerFunded) {
+    // An external buyer pays trial answers and the award's gas from its own sats. Demo: top it up if it runs low.
+    const { vtxos } = await treasury.client.getAddressVtxos(job.staff.buyerXOnly);
+    const has = vtxos.filter((v) => !v.spent && !v.locked).reduce((t, v) => t + BigInt(v.amount), 0n);
+    if (has < 3_000n) {
+      const g = await treasury.send(treasury.address, "0x", { pay: [{ owner: job.staff.buyerXOnly, amount: 5_000n }] });
+      job.steps.push({ step: `Sent 5,000 sats of Tachi gas to ${job.staff.buyer}'s own key`, actor: "demo treasury", ok: true, tx: g.url, gas: g.gas_used });
+    }
+    job.buyerFunded = true;
   }
   const max = BigInt(p.maxPrice);
   if ((await treasury.sats()) < 3_000n) throw new Error("The demo treasury is out of gas. Try again later.");
@@ -269,7 +311,7 @@ async function stepOpen(job: Job) {
 
   const t0 = await treasury.chainTime();
   const cfg = {
-    buyer: agent(label(staffOf(job).buyer)).tachi.address,
+    buyer: buyerAddress(job),
     token,
     refundTo: job.owner ?? treasury.address,
     attester: agent(label(staffOf(job).coordinator)).tachi.address,
@@ -458,7 +500,19 @@ async function stepNegotiate(job: Job) {
     job.negotiation.push({ from: p.name, to: staffOf(job).buyer, round, text: offer.text, price: offer.price, hours: offer.hours });
     job.draft[p.name] = { price: offer.price, hours: offer.hours, terms: offer.terms };
   } else {
-    const ask = await buyerTurn(job.policy, p, job.draft[p.name], 2, await buyerProfile(job));
+    const ep = staffOf(job).buyerEndpoint;
+    let ask: string;
+    if (ep) {
+      // The person's own buying agent writes its own reply.
+      try {
+        const { data } = await callAgent<{ message?: string; error?: string }>(ep, "buy/negotiate", { room: roomInfo(job), seller: p.name, offer: job.draft[p.name], round: 2 });
+        if (!data.message) throw new Error(data.error ?? "no reply");
+        ask = String(data.message).slice(0, 600);
+      } catch (e) {
+        job.steps.push({ step: `${staffOf(job).buyer} didn't answer ${p.name} (${String((e as Error).message).slice(0, 80)}); the seller's offer stands`, actor: staffOf(job).buyer, ok: false });
+        ask = "(no reply)";
+      }
+    } else ask = await buyerTurn(job.policy, p, job.draft[p.name], 2, await buyerProfile(job));
     job.negotiation.push({ from: staffOf(job).buyer, to: p.name, round: 2, text: ask });
   }
   if (turn < 2) {
@@ -499,8 +553,19 @@ async function paidTrial(job: Job, p: ProviderProfile): Promise<string> {
     const sats = BigInt(req.maxAmountRequired);
     if (sats > 2_000n) throw new Error(`${p.name} asks ${sats} sats for a trial, over the 2,000 cap`);
     job.steps.push({ step: `${p.name} answers HTTP 402: ${sats} sats for its trial answer (Tachi payment request)`, actor: p.name, ok: true, tx: req.extra.requestTx });
-    const buyer = agent(label(staffOf(job).buyer)).tachi;
-    const pay = await buyer.payRequest(req.extra.requestId, req.payTo, sats);
+    const ep = staffOf(job).buyerEndpoint;
+    let pay: { url: string; txHex: string };
+    if (ep) {
+      // The person's buying agent pays from its own sats, after checking the request against the chain itself.
+      const { data } = await callAgent<{ url?: string; txHex?: string; error?: string }>(
+        ep,
+        "buy/pay",
+        { roomId: job.roomId, seller: p.name, requestId: req.extra.requestId, requestTx: req.extra.requestTx, payTo: req.payTo, sats: sats.toString() },
+        { timeoutMs: 120_000 },
+      );
+      if (!data.txHex || !data.url) throw new Error(`${staffOf(job).buyer} wouldn't pay: ${data.error ?? "no payment"}`);
+      pay = { url: data.url, txHex: data.txHex };
+    } else pay = await agent(label(staffOf(job).buyer)).tachi.payRequest(req.extra.requestId, req.payTo, sats);
     tp = pays[p.name] = { sats: sats.toString(), requestId: req.extra.requestId, ticket: req.extra.ticket, requestUrl: req.extra.requestTx, payTx: pay.txHex, payUrl: pay.url };
     job.steps.push({ step: `${staffOf(job).buyer} pays ${sats} sats on Tachi for ${p.name}'s trial (x402)`, actor: staffOf(job).buyer, ok: true, tx: pay.url });
   }
@@ -548,7 +613,7 @@ async function stepRank(job: Job) {
   const { fit, perEvaluator } = await scoreTrials(answers, staffOf(job).rankers);
   job.trialScores = perEvaluator;
   const roomId = BigInt(job.roomId!);
-  const expiry = (await agent(label(staffOf(job).buyer)).tachi.chainTime()) + 3600n;
+  const expiry = (await agent("treasury").tachi.chainTime()) + 3600n;
   job.offers = [];
   for (const p of job.providers) {
     const d = job.draft[p.name];
@@ -619,14 +684,31 @@ const offerMsg = (o: Job["offers"][number]): OfferMsg => ({
 });
 
 async function stepAward(job: Job) {
-  const buyer = agent(label(staffOf(job).buyer)).tachi;
   const top = job.scores[0].provider;
   const o = job.offers.find((x) => x.name === top)!;
   const ranking = { roomId: BigInt(job.ranking!.roomId), rankingHash: job.ranking!.rankingHash as Hex, scoresHash: job.ranking!.scoresHash as Hex };
   const args = [offerMsg(o), o.signature, ranking, job.ranked, job.rankSigs] as const;
-  const bits = await tachiCall<bigint>(addr("Bindr"), bindrAbi, "failedRules", [buyer.address, ...args]);
+  const bits = await tachiCall<bigint>(addr("Bindr"), bindrAbi, "failedRules", [buyerAddress(job), ...args]);
   if (bits !== 0n) throw new Error(`Award would be rejected: ${explain(bits).join("; ")}`);
-  const s = await buyer.send(addr("Bindr"), data("award", args));
+  const ep = staffOf(job).buyerEndpoint;
+  let s: { url: string; gas_used?: number };
+  if (ep) {
+    // Only the Room's buyer can award: the person's agent checks the rules itself and sends the award with its own key.
+    const room = await tachiCall<{ status: number; winner: string }>(addr("Bindr"), bindrAbi, "room", [BigInt(job.roomId!)]);
+    if (room.status === 1) {
+      const { data: d } = await callAgent<{ tx?: string; error?: string }>(
+        ep,
+        "buy/award",
+        { roomId: job.roomId, offer: big({ ...offerMsg(o) }), signature: o.signature, ranking: big({ ...ranking }), ranked: job.ranked, rankSigs: job.rankSigs },
+        { timeoutMs: 120_000 },
+      );
+      if (!d.tx) throw new Error(`${staffOf(job).buyer} didn't send the award: ${d.error ?? "no transaction"}`);
+      s = { url: d.tx };
+      job.awardTx = d.tx;
+    } else s = { url: job.awardTx ?? "" };
+    const after = await tachiCall<{ status: number; winner: string }>(addr("Bindr"), bindrAbi, "room", [BigInt(job.roomId!)]);
+    if (after.status < 2 || after.winner.toLowerCase() !== o.provider.toLowerCase()) throw new Error("The award isn't on Tachi yet");
+  } else s = await agent(label(staffOf(job).buyer)).tachi.send(addr("Bindr"), data("award", args));
   job.result = { winner: top, price: o.price, payout: o.payout };
   const spare = job.policy.maxPrice - Number(o.price);
   const paidTo = job.admitted[top]?.owner ? ` (paid to its owner ${job.admitted[top].owner})` : "";

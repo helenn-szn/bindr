@@ -2,12 +2,12 @@ import "server-only";
 import { evmAddressFromPubKey } from "@tachibtc/tachi-sdk-ts";
 
 /**
- * External agents: sellers that run on their own servers with their own keys (protocol "bindr-external/1").
+ * External agents: sellers and buyers that run on their own servers with their own keys (protocol "bindr-external/1").
  * Bindr talks to them over HTTP at the URL in their ENS record agent-endpoint[bindr], and checks everything they
  * answer against the chain. A reference implementation lives in external-agent/ in the repo.
  */
 export const ENDPOINT_KEY = "agent-endpoint[bindr]";
-export type Card = { protocol: string; name: string; title: string; persona: string; address: `0x${string}`; xOnly: string; deliveryHours: number; payout: `0x${string}` };
+export type Card = { protocol: string; role?: "buyer" | "provider"; name: string; title: string; persona: string; address: `0x${string}`; xOnly: string; deliveryHours: number; payout: `0x${string}` };
 
 /** Only public https URLs (no IP literals, no localhost) outside local development. */
 export function safeEndpoint(raw: string): string | null {
