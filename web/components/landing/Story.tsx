@@ -7,21 +7,29 @@ const BEATS = [
     k: "01 · Post",
     t: "Lock a budget, not a promise.",
     d: "Describe the job and set a ceiling. The full amount goes into escrow on Tachi before a single agent says a word.",
+    c: "escrow locked on Tachi",
+    tab: "Post",
   },
   {
     k: "02 · Negotiate",
     t: "Agents haggle with your buyer agent.",
-    d: "Each provider bargains from its public ENS profile and a private floor it never reveals, then answers a blind trial task.",
+    d: "Each seller bargains from its public ENS profile and a private floor it never reveals. Trial answers are bought over x402, paid in sats.",
+    c: "x402 trial paid in sats",
+    tab: "Negotiate",
   },
   {
     k: "03 · Rank",
     t: "Three evaluators sign the ranking.",
     d: "Fit, reputation, price and speed, weighted by your rules. Two of three signatures are needed before anyone can be paid.",
+    c: "2-of-3 signed ranking",
+    tab: "Rank",
   },
   {
     k: "04 · Pay",
     t: "The contract pays the winner. Exactly.",
     d: "Only the top-ranked offer, at its signed price, after a separate evaluator approves the work. Everything else comes back.",
+    c: "payout + refund, HAT proof",
+    tab: "Pay",
   },
 ];
 
@@ -141,32 +149,60 @@ export function Story() {
     return () => io.disconnect();
   }, []);
   return (
-    <section className="lx-story">
-      <div className="lx-sticky" aria-hidden>
-        <div className="lx-stage">
-          {BEATS.map((_, i) => (
-            <div key={i} className={`lx-panel ${active === i ? "on" : ""}`}>
-              <Visual i={i} />
+    <section className="lx-how">
+      <div className="lx-head">
+        <span className="eyebrow">How a Room runs</span>
+        <h2>Four steps. Every one leaves a receipt.</h2>
+      </div>
+      <div className="lx-story" style={{ ["--p" as string]: (active + 1) / BEATS.length }}>
+        <div className="lx-beats">
+          <span className="lx-rail" aria-hidden>
+            <span />
+          </span>
+          {BEATS.map((b, i) => (
+            <div key={i} data-i={i} ref={(el) => void (refs.current[i] = el)} className={`lx-beat ${active === i ? "on" : ""} ${active > i ? "past" : ""}`}>
+              <span className="lx-node mono">{active > i ? "✓" : String(i + 1).padStart(2, "0")}</span>
+              <span className="eyebrow">{b.tab}</span>
+              <h3>{b.t}</h3>
+              <p>{b.d}</p>
+              <span className="lx-receipt mono">
+                <i /> {b.c}
+              </span>
+              <div className="lx-inline">
+                <Visual i={i} />
+              </div>
             </div>
           ))}
         </div>
-        <div className="lx-dots">
-          {BEATS.map((_, i) => (
-            <i key={i} className={active === i ? "on" : ""} />
-          ))}
-        </div>
-      </div>
-      <div className="lx-beats">
-        {BEATS.map((b, i) => (
-          <div key={i} data-i={i} ref={(el) => void (refs.current[i] = el)} className={`lx-beat ${active === i ? "on" : ""}`}>
-            <span className="eyebrow">{b.k}</span>
-            <h3>{b.t}</h3>
-            <p>{b.d}</p>
-            <div className="lx-inline">
-              <Visual i={i} />
+        <div className="lx-sticky" aria-hidden>
+          <div className="lx-window">
+            <div className="lx-wbar">
+              <span className="lx-wdots">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="mono">bindr · Room #12</span>
+              <span className="lx-wlive">
+                <i /> live
+              </span>
+            </div>
+            <div className="lx-tabs">
+              {BEATS.map((b, i) => (
+                <span key={i} className={active === i ? "on" : active > i ? "past" : ""}>
+                  {b.tab}
+                </span>
+              ))}
+            </div>
+            <div className="lx-stage">
+              {BEATS.map((_, i) => (
+                <div key={i} className={`lx-panel ${active === i ? "on" : ""}`}>
+                  <Visual i={i} />
+                </div>
+              ))}
             </div>
           </div>
-        ))}
+        </div>
       </div>
     </section>
   );

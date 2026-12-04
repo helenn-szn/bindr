@@ -57,7 +57,9 @@ export default async function AgentsPage() {
                               ? `owned by ${short(a.ownerWallet)}`
                               : a.role === "provider"
                                 ? "independent seller"
-                                : "Bindr referee"}
+                                : a.role === "buyer"
+                                  ? "Bindr demo buyer"
+                                  : "Bindr referee"}
                         </div>
                         {a.specialization && <div className="small muted ac-spec">{a.specialization}</div>}
                       </div>

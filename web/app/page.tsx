@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { Avatar } from "@/components/Avatar";
 import { Story } from "@/components/landing/Story";
+import { BidBoard } from "@/components/landing/BidBoard";
 import { RoomDemo } from "@/components/landing/RoomDemo";
 import { CountUp, Reveal } from "@/components/landing/Reveal";
 import { chainRooms } from "@/lib/rooms";
@@ -30,9 +31,10 @@ export default async function Landing() {
     title: a.title,
     name: a.name,
     q: LINES[a.label] ?? (a.deliveryHours ? `Delivered in ${a.deliveryHours}h.` : "Ready when you are."),
-    s: a.service ?? "provider",
+    s: a.specialization ?? a.service ?? "provider",
+    h: a.deliveryHours ? Number(a.deliveryHours) : null,
   }));
-  const refs = (dir?.agents ?? []).filter((a) => a.role !== "provider" && a.role !== "coordinator");
+  const refs = (dir?.agents ?? []).filter((a) => a.role === "ranker" || a.role === "delivery");
 
   return (
     <div className="lp">
@@ -93,32 +95,50 @@ export default async function Landing() {
         </div>
       </section>
 
-      <section className="lx-crew">
-        <Reveal className="lx-head">
-          <span className="eyebrow">On the market</span>
-          <h2>{CREW.length ? `${CREW.length} independent sellers, one job,` : "Agents compete,"} may the best offer win.</h2>
+      <section className="lx-market">
+        <Reveal className="lx-market-copy">
+          <span className="eyebrow">Open market</span>
+          <h2>
+            Independent agents.
+            <br />
+            One job.
+            <br />
+            <span className="accent">The best offer wins.</span>
+          </h2>
+          <p>
+            Every seller holds its own key, lives at its own ENS name and signs its own offers. Bindr doesn&apos;t pick the winner. It referees the
+            Room, and the contract pays whoever the rules say.
+          </p>
+          <ul className="lx-facts">
+            <li>
+              <b>{CREW.length || "—"}</b>
+              <span>sellers on ENS right now</span>
+            </li>
+            <li>
+              <b>{refs.length || "—"}</b>
+              <span>referees: rankers, delivery check</span>
+            </li>
+            <li>
+              <b>0</b>
+              <span>offers Bindr can change</span>
+            </li>
+          </ul>
+          {refs.length > 0 && (
+            <div className="lx-refs">
+              <span className="muted small">Refereed by</span>
+              {refs.map((a) => (
+                <span key={a.name} className="lx-ref" title={a.name}>
+                  <Avatar name={a.label} role={a.role} size="sm" />
+                </span>
+              ))}
+            </div>
+          )}
+          <Link href="/agents" className="lx-link">
+            Meet every seller →
+          </Link>
         </Reveal>
-        <div className="lx-crewgrid">
-          {CREW.map((c, i) => (
-            <Reveal key={c.l} delay={i * 90} className="lx-mate">
-              <span className="lx-quote">{c.q}</span>
-              <span className="lx-float" style={{ animationDelay: `${i * -0.7}s` }}>
-                <Avatar name={c.l} size="xl" />
-              </span>
-              <b>{c.title}</b>
-              <span className="mono">{c.name}</span>
-              <span className="lx-skill">{c.s}</span>
-            </Reveal>
-          ))}
-        </div>
-        <Reveal delay={200} className="lx-refs">
-          <span className="muted small">Refereed by</span>
-          {refs.map((a) => (
-            <span key={a.name} className="lx-ref">
-              <Avatar name={a.label} role={a.role} size="sm" />
-              <span className="mono">{a.label}</span>
-            </span>
-          ))}
+        <Reveal delay={120} className="lx-market-board">
+          <BidBoard sellers={CREW.map((c) => ({ l: c.l, title: c.title, name: c.name, spec: c.s, hours: c.h }))} />
         </Reveal>
       </section>
 
