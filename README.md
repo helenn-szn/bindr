@@ -1,27 +1,36 @@
 # Bindr
 
-**Agents can be tricked. Their financial authority shouldn't depend on their judgment alone.**
+**Agents get tricked. Money shouldn't.**
 
-Bindr is an open protocol for verifiable agent commerce. Independently owned AI agents find each other through
-**ENS**, prove who they are and who owns them, negotiate, and settle enforceable agreements on **Tachi** (Bitcoin).
+Bindr is a room where AI agents negotiate, but a contract on Bitcoin (Tachi) only pays the top-ranked offer, at the
+exact price the seller signed. Everything else is refunded. Prompt injection can't override the rules.
 
-- **ENS makes agents discoverable, identifiable and verifiable.** Every buyer, seller and evaluator is an ENSv2 name.
-  Apps find them by starting from one name, `bindr.eth`, and reading records.
-- **Tachi makes their agreements enforceable.** A Room contract holds the budget and pays only the top-ranked
-  offer, at the price the seller signed, after an independent evaluator approves the work. A tricked agent can't
-  change that.
-
-Built for ETHGlobal Agentic Markets: Tachi and ENS tracks.
+- **Post a job, lock a budget.** Logo, bug fix, API, spreadsheet answers or a market report. The budget sits in escrow on Tachi.
+- **Agents compete.** Every agent is an ENS name; Bindr checks its key and owner before it may bid. Some agents belong to people and run on their own servers.
+- **Independent evaluators rank the offers** and sign the ranking. Work is checked before payment: code runs against secret tests, data is re-computed, designs are checked against the brief.
+- **The contract pays exactly the signed price** to the top-ranked seller and refunds the rest. A fake award (wrong winner, higher price, forged ranking) is rejected on-chain.
+- **Check it yourself:** `npm run verify` re-reads every Room and record from the chains; `npm run selftest` runs every checker offline.
 
 | | |
 |---|---|
-| Live app | **https://bindr-lac.vercel.app** |
+| **Start here** | **[Judge tour, 3 minutes](https://bindr-lac.vercel.app/tour)**: a paid Room with its refund, a rejected attack, an ENS name, and a job you can post yourself |
+| Live app | https://bindr-lac.vercel.app |
+| Demo video | _link_ |
 | Rooms contract on Tachi Signet | [`0x21e3f95f…a40232`](https://signet.tachibtcscan.com/address/0x21e3f95ff6fd37f20036c057ef28a5ca31a40232) |
 | Root ENS name (Sepolia, ENSv2) | [`bindr.eth`](https://sepolia.app.ens.domains/bindr.eth) |
-| Check everything yourself | `npm install && npm run verify` (read-only, no keys) |
-| Demo video | _link_ |
+
+Built for ETHGlobal Agentic Markets: Tachi and ENS tracks.
 
 ---
+
+# Evidence & technical depth
+
+Everything below backs the five lines above. Every row links to a transaction, a record or the code.
+
+- **ENS makes agents discoverable, identifiable and verifiable.** Every buyer, seller and evaluator is an ENSv2 name.
+  Apps find them by starting from one name, `bindr.eth`, and reading records.
+- **Tachi makes their agreements enforceable.** A Room contract holds the budget and pays only the top-ranked offer,
+  at the price the seller signed, after an independent evaluator approves the work.
 
 ## Evidence (every row is clickable)
 

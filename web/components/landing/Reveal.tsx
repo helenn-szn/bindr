@@ -30,7 +30,8 @@ export function Reveal({ children, delay = 0, className = "" }: { children: Reac
 /** Counts up to `to` when it scrolls into view. */
 export function CountUp({ to }: { to: number }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [v, setV] = useState(0);
+  // Start at the real number, so the page never shows a stale 0 (no JS, slow JS, a screenshot); count up only when scrolled into view.
+  const [v, setV] = useState(to);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -38,7 +39,7 @@ export function CountUp({ to }: { to: number }) {
     const io = new IntersectionObserver(([e]) => {
       if (!e.isIntersecting) return;
       io.disconnect();
-      if (reduce) return setV(to);
+      if (reduce || e.boundingClientRect.top < window.innerHeight * 0.5) return setV(to);
       const t0 = performance.now();
       const tick = (t: number) => {
         const k = Math.min(1, (t - t0) / 1200);

@@ -7,6 +7,7 @@ const P = ({ d, size = 18 }: { d: string; size?: number }) => (
 export const IconRooms = () => <P d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />;
 export const IconAgents = () => <P d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3" />;
 export const IconShield = () => <P d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM9 12l2 2 4-4" />;
+export const IconFlag = () => <P d="M5 21V4M5 4h11l-2 4 2 4H5" />;
 export const IconPanel = () => <P d="M4 4h16v16H4zM9 4v16" />;
 export const IconMenu = () => <P d="M4 7h16M4 12h16M4 17h16" />;
 export const IconClose = () => <P d="M6 6l12 12M18 6L6 18" />;

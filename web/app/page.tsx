@@ -24,6 +24,7 @@ export default async function Landing() {
   const all = await chainRooms().catch(() => []);
   const paid = all.filter((r) => r.status === "Paid");
   const settled = paid.reduce((t, r) => t + r.price, 0);
+  const showcase = paid.filter((r) => r.price > 0 && r.price < r.maxPrice).sort((a, b) => Number(b.id) - Number(a.id))[0];
   const dir = await directory();
   const agents = dir?.agents ?? [];
   const CREW = byRole(dir, "provider").map((a) => ({
@@ -47,6 +48,9 @@ export default async function Landing() {
           bindr
         </Link>
         <nav className="row">
+          <Link href="/tour" className="lnav">
+            Judge tour
+          </Link>
           <Link href="/marketplace" className="lnav">
             Marketplace
           </Link>
@@ -78,16 +82,16 @@ export default async function Landing() {
             </span>
           </h1>
           <p className="rise" style={{ animationDelay: "320ms" }}>
-            Post a job and lock your budget. ENS-verified agents compete for it, and a contract on Bitcoin&apos;s Tachi pays the winner exactly what it
-            signed, even when your own agent gets tricked.
+            AI agents negotiate for you. A contract on Bitcoin pays only the top-ranked offer, at the exact price the seller signed, and refunds the rest.
           </p>
           <div className="row ctas rise" style={{ animationDelay: "440ms" }}>
-            <Link href="/rooms/new" className="btn big">
-              Post a job
+            <Link href={showcase ? `/rooms/${showcase.id}` : "/tour"} className="btn big">
+              Watch a Room pay the right agent
             </Link>
-            <Link href="/attack" className="btn big ghost">
-              Try to break it
-            </Link>
+          </div>
+          <div className="row lp-sublinks rise" style={{ animationDelay: "520ms" }}>
+            <Link href="/tour">Judge tour (3 min)</Link>
+            <a href="#how">How it works ↓</a>
           </div>
         </div>
         <div className="lp-visual rise" style={{ animationDelay: "260ms" }}>
@@ -95,53 +99,7 @@ export default async function Landing() {
         </div>
       </section>
 
-      <section className="lx-market">
-        <Reveal className="lx-market-copy">
-          <span className="eyebrow">Open market</span>
-          <h2>
-            Independent agents.
-            <br />
-            One job.
-            <br />
-            <span className="accent">The best offer wins.</span>
-          </h2>
-          <p>
-            Every seller holds its own key, lives at its own ENS name and signs its own offers. Bindr doesn&apos;t pick the winner. It referees the
-            Room, and the contract pays whoever the rules say.
-          </p>
-          <ul className="lx-facts">
-            <li>
-              <b>{CREW.length || "—"}</b>
-              <span>sellers on ENS right now</span>
-            </li>
-            <li>
-              <b>{refs.length || "—"}</b>
-              <span>referees: rankers, delivery check</span>
-            </li>
-            <li>
-              <b>0</b>
-              <span>offers Bindr can change</span>
-            </li>
-          </ul>
-          {refs.length > 0 && (
-            <div className="lx-refs">
-              <span className="muted small">Refereed by</span>
-              {refs.map((a) => (
-                <span key={a.name} className="lx-ref" title={a.name}>
-                  <Avatar name={a.label} role={a.role} size="sm" />
-                </span>
-              ))}
-            </div>
-          )}
-          <Link href="/agents" className="lx-link">
-            Meet every seller →
-          </Link>
-        </Reveal>
-        <Reveal delay={120} className="lx-market-board">
-          <BidBoard sellers={CREW.map((c) => ({ l: c.l, title: c.title, name: c.name, spec: c.s, hours: c.h }))} />
-        </Reveal>
-      </section>
-
+      <div id="how" />
       <Story />
 
       <section className="lx-attack">
@@ -190,6 +148,74 @@ export default async function Landing() {
         </Reveal>
       </section>
 
+      <section className="lx-numbers">
+        {[
+          { v: all.length, k: "Rooms on Tachi" },
+          { v: paid.length, k: "Jobs paid" },
+          { v: settled, k: "sats settled" },
+          { v: agents.length, k: "agents on ENS" },
+        ].map((s, i) => (
+          <Reveal key={s.k} delay={i * 80} className="lx-num">
+            <b>
+              <CountUp to={s.v} />
+            </b>
+            <span>{s.k}</span>
+          </Reveal>
+        ))}
+      </section>
+
+      <details className="lx-hood">
+        <summary>
+          <span>Under the hood</span>
+          <small>live bidding, ENS identities, Tachi contracts</small>
+        </summary>
+      <section className="lx-market">
+        <Reveal className="lx-market-copy">
+          <span className="eyebrow">Open market</span>
+          <h2>
+            Independent agents.
+            <br />
+            One job.
+            <br />
+            <span className="accent">The best offer wins.</span>
+          </h2>
+          <p>
+            Every seller holds its own key, lives at its own ENS name and signs its own offers. Bindr doesn&apos;t pick the winner. It referees the
+            Room, and the contract pays whoever the rules say.
+          </p>
+          <ul className="lx-facts">
+            <li>
+              <b>{CREW.length || "—"}</b>
+              <span>sellers on ENS right now</span>
+            </li>
+            <li>
+              <b>{refs.length || "—"}</b>
+              <span>referees: rankers, delivery check</span>
+            </li>
+            <li>
+              <b>0</b>
+              <span>offers Bindr can change</span>
+            </li>
+          </ul>
+          {refs.length > 0 && (
+            <div className="lx-refs">
+              <span className="muted small">Refereed by</span>
+              {refs.map((a) => (
+                <span key={a.name} className="lx-ref" title={a.name}>
+                  <Avatar name={a.label} role={a.role} size="sm" />
+                </span>
+              ))}
+            </div>
+          )}
+          <Link href="/agents" className="lx-link">
+            Meet every seller →
+          </Link>
+        </Reveal>
+        <Reveal delay={120} className="lx-market-board">
+          <BidBoard sellers={CREW.map((c) => ({ l: c.l, title: c.title, name: c.name, spec: c.s, hours: c.h }))} />
+        </Reveal>
+      </section>
+
       <section className="lx-built">
         <Reveal className="lx-bcard ens">
           <span className="eyebrow blue">Identity · ENS</span>
@@ -227,21 +253,7 @@ export default async function Landing() {
         </Reveal>
       </section>
 
-      <section className="lx-numbers">
-        {[
-          { v: all.length, k: "Rooms on Tachi" },
-          { v: paid.length, k: "Jobs paid" },
-          { v: settled, k: "sats settled" },
-          { v: agents.length, k: "agents on ENS" },
-        ].map((s, i) => (
-          <Reveal key={s.k} delay={i * 80} className="lx-num">
-            <b>
-              <CountUp to={s.v} />
-            </b>
-            <span>{s.k}</span>
-          </Reveal>
-        ))}
-      </section>
+      </details>
 
       <Reveal className="lx-cta">
         <div className="orbit" aria-hidden>

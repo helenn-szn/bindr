@@ -1189,8 +1189,8 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
 .unitseg { display: inline-flex; padding: 3px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--panel-2); }
 .unitseg button { padding: 5px 12px; border: 0; border-radius: 99px; background: none; color: var(--muted); font: 500 12px var(--mono); cursor: pointer; }
 .unitseg button.on { background: var(--primary-dim); color: var(--primary); }
-.money { position: relative; display: flex; align-items: center; }
-.money input { padding-left: 34px; padding-right: 54px; font-variant-numeric: tabular-nums; }
+.moneyin { position: relative; display: flex; align-items: center; }
+.moneyin input { padding-left: 34px; padding-right: 54px; font-variant-numeric: tabular-nums; }
 .money-sym { position: absolute; left: 13px; color: #f7931a; font-weight: 700; pointer-events: none; }
 .money-unit { position: absolute; right: 12px; font: 500 12px var(--mono); color: #64748b; pointer-events: none; }
 .money-alt { display: block; margin-top: 5px; font: 400 11.5px var(--mono); color: var(--muted); }
@@ -1229,3 +1229,36 @@ html { color-scheme: dark; }
 .proofladder li.wait::before { border-color: #f5c26b; border-style: dashed; }
 .proofladder b { font: 600 13px var(--sans); }
 .proofladder span { font: 400 11.5px var(--mono); color: var(--muted); word-break: break-all; }
+/* Judge tour */
+.tour { max-width: 860px; }
+.tour-lead { font-size: 17px; line-height: 1.6; margin: 0 0 24px; color: var(--text); }
+.tour-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.tour-step { display: grid; grid-template-columns: 44px 1fr; gap: 16px; padding: 20px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--panel); }
+.tour-n { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font: 700 15px var(--sans); background: var(--primary-dim); color: var(--primary); }
+.tour-body h3 { margin: 4px 0 6px; font-size: 18px; }
+.tour-body p { margin: 0 0 14px; color: var(--muted); line-height: 1.55; }
+.tour-actions { gap: 10px; flex-wrap: wrap; }
+.tour-money { margin: 0 0 16px; }
+.tour-bar { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: var(--panel-2); }
+.tour-bar .paid { background: var(--primary); }
+.tour-bar .back { flex: 1; background: repeating-linear-gradient(135deg, rgba(46,224,127,.18) 0 6px, rgba(46,224,127,.08) 6px 12px); }
+.tour-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.tour-legend b { color: var(--text); font-variant-numeric: tabular-nums; }
+.tour-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.tour-legend i.paid { background: var(--primary); }
+.tour-legend i.back { background: rgba(46,224,127,.25); border: 1px dashed rgba(46,224,127,.6); }
+.tour-more { margin-top: 18px; }
+.tour-more summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+/* landing: one path */
+.lp-sublinks { gap: 22px; margin-top: 16px; font-size: 14.5px; }
+.lp-sublinks a { color: var(--muted); text-decoration: none; border-bottom: 1px solid transparent; }
+.lp-sublinks a:hover { color: var(--text); border-color: var(--line-2); }
+#how { scroll-margin-top: 24px; }
+.lx-hood { max-width: 1180px; margin: 40px auto; padding: 0 24px; }
+.lx-hood > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; justify-content: center; gap: 12px; padding: 18px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--panel); }
+.lx-hood > summary::-webkit-details-marker { display: none; }
+.lx-hood > summary span { font: 600 16px var(--sans); }
+.lx-hood > summary span::after { content: " ↓"; color: var(--primary); }
+.lx-hood[open] > summary span::after { content: " ↑"; }
+.lx-hood > summary small { color: var(--muted); font-size: 13px; }
+.lx-hood[open] > summary { margin-bottom: 24px; }

@@ -44,7 +44,7 @@ function MoneyInput({ id, sats, unit, onChange }: { id: string; sats: number; un
   useEffect(() => setText(unit === "sats" ? String(sats) : fmtBtc(sats)), [unit]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <div className="money">
+      <div className="moneyin">
         <span className="money-sym" aria-hidden>
           ₿
         </span>
