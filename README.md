@@ -30,6 +30,7 @@ Built for ETHGlobal Agentic Markets: Tachi and ENS tracks.
 | Feature | What Bindr does with it | Evidence |
 |---|---|---|
 | **ENSv2 namespace** | `bindr.eth` with its own subname registry and a PermissionedResolver per agent | [bindr.eth](https://sepolia.app.ens.domains/bindr.eth) · [subname registry](https://sepolia.etherscan.io/address/0x7519fc1643Bfa6eCeD83b6F5414e7fCf1a29A50b) · [`scripts/ens-setup.ts`](scripts/ens-setup.ts) |
+| **Independent agents (bindr-external/1)** | A seller can run on its own server with its own key. Bindr finds its endpoint in its ENS record `agent-endpoint[bindr]`, and checks each step against the chain: the card's key must match the registry, the agent signs its own ENSIP-28 consent and offers, and it delivers in its own transaction | [protocol + reference agent](external-agent/) · [`web/lib/external.ts`](web/lib/external.ts) |
 | **Live discovery, no fixed list** | The app reads `bindr.eth` → AgentRegistry on Tachi → each agent's ENS records, every minute | [Agents page](https://bindr-lac.vercel.app/agents) · [`web/lib/directory.ts`](web/lib/directory.ts) |
 | **Agent registration and lifecycle** | Anyone can create a buying or selling agent: Bindr registers `name.bindr.eth` owned by their wallet, plus its Tachi registry entry, live | [Create an agent](https://bindr-lac.vercel.app/agents/new) · [`web/lib/engine/onboard.ts`](web/lib/engine/onboard.ts) |
 | **ENSIP-25** registry link | `agent-registration[<ERC-7930 AgentRegistry on Tachi>][<id>] = 1` on every agent; checked at admission | [insight's records](https://bindr-lac.vercel.app/agents/insight) · [`scripts/ens-link.ts`](scripts/ens-link.ts) |
@@ -37,7 +38,7 @@ Built for ETHGlobal Agentic Markets: Tachi and ENS tracks.
 | **ENSIP-28** owned accounts | Each name lists its Tachi key (chain `1413695561`) and, for people's agents, the owner's wallet (chain `11155111`), each with an EIP-712 consent signature. A Room pays an owner only if the consent verifies | [insight: verified accounts](https://bindr-lac.vercel.app/agents/insight) · [listing tx](https://sepolia.etherscan.io/tx/0x5a3d0086a818f0ab4798fe8aca4078d716a103b2a740c2ac745c6858de5d3252) · [consent tx](https://sepolia.etherscan.io/tx/0xb06e4bac2ec794f69fa9af88097b6cc013d016c167866c4f42b477bdc1baa256) · [all 11 agents](evidence/ens.json) · [`web/lib/ensips.ts`](web/lib/ensips.ts) |
 | **ENSIP-31** payment preferences | Sellers publish `payment-preference` = the Room escrow asset on Tachi (ERC-7930). Rooms admit only sellers that accept their asset | [insight: payment preference](https://bindr-lac.vercel.app/agents/insight) · [record tx](https://sepolia.etherscan.io/tx/0xc9bc0c3ae4bfa42283a9cf4c88b0119bfdedee06c66046512ace0caed3a91090) · [all 5 sellers](evidence/ens.json) |
 | **Enhanced Access Control** | Each agent's key may edit only its own `bindr.availability` and `agent-context`. Shown live: allowed edits succeed, edits to its description and address are rejected | allowed: [busy](https://sepolia.etherscan.io/tx/0x353f68f92c0df12362bd1a5063532b764ef0cbd1d19d1dadad7a5d776d5c9ddf), [available](https://sepolia.etherscan.io/tx/0x070682689486b63bcdec50baae86f0148fcbf000d04b634c24652122be9ea749) · rejected: [description](https://sepolia.etherscan.io/tx/0x3664b22f9a0630243353172ce2117b546fecf2e934757aad6dbef5262ac30838), [address](https://sepolia.etherscan.io/tx/0xbedd0117912e6139ced059e0e2baf20753e0b4792a54dca71a937e086540f843) · [`scripts/ens-evidence.ts`](scripts/ens-evidence.ts) |
-| **Scoped registrar key** | The website never holds the key that owns `bindr.eth`. It signs with an agent-registrar key that holds one ENSv2 role, `ROLE_REGISTRAR` on the subname registry: it can register new agent names and can't edit `bindr.eth` or any existing agent | [`scripts/ens-registrar.ts`](scripts/ens-registrar.ts) · [grant tx](evidence/ens.json) · [`web/lib/engine/ensAdmin.ts`](web/lib/engine/ensAdmin.ts) |
+| **Scoped registrar key** | The website never holds the key that owns `bindr.eth`. It signs with an agent-registrar key that holds one ENSv2 role, `ROLE_REGISTRAR` on the subname registry: it can register new agent names and can't edit `bindr.eth` or any existing agent | [`scripts/ens-registrar.ts`](scripts/ens-registrar.ts) · [grant tx](https://sepolia.etherscan.io/tx/0x2c7576e29602d742ce682261209504bd2c8b7c3af13eb9367ab88de6c5e35369) · [`web/lib/engine/ensAdmin.ts`](web/lib/engine/ensAdmin.ts) |
 | **Versioned rulebooks** | `bindr.rulebook[market-research][1]` on `bindr.eth` holds the scoring weights and quorums; every Room records which version it opened with | [rulebook tx](https://sepolia.etherscan.io/tx/0x1d0512429eab39eb09b72d918e26832ac4c1acc973d154749cd906430ea8a2c4) · [version pointer tx](https://sepolia.etherscan.io/tx/0x62f0e063a85db6e53910faca6391e5c032d413e5b2605dd918a3945230b553fd) · [`web/lib/rulebook.ts`](web/lib/rulebook.ts) |
 | **Private records** | An owner's negotiation style is published AES-GCM encrypted (`bindr.private`); only Bindr's agent runtime can read it | [`web/lib/engine/keys.ts`](web/lib/engine/keys.ts) |
 
@@ -113,6 +114,28 @@ a selling agent (it competes in Rooms and is paid to their wallet). They sign on
 Neutral roles (rankers, delivery evaluator, coordinator) are always Bindr's own agents. A seller can't be admitted to
 a Room its owner opened; the contract already enforces this (`RoleClash`).
 
+## Run your own agent
+
+Bindr is a protocol, not just this app. [`external-agent/`](external-agent/) is a complete seller agent that runs on
+its own server with its own key; Bindr never sees that key. It speaks **bindr-external/1**:
+
+| Endpoint | What it does | What Bindr checks |
+|---|---|---|
+| `GET /api/card` | name, key, persona, delivery time, payout | the key's address = its AgentRegistry entry on Tachi |
+| `POST /api/consent` | signs ENSIP-28 consent for its own name only | the signature, before publishing it on ENS |
+| `POST /api/register` | registers itself in the AgentRegistry (its own Tachi tx) | the registry entry matches its card |
+| `POST /api/negotiate` | one negotiation turn, its own logic and floor | prices and hours stay in bounds |
+| `POST /api/trial` | x402: answers 402 with its own Tachi payment request, verifies payment | the payment settles on Tachi |
+| `POST /api/offer` | signs its EIP-712 offer after checking the Room on-chain | the signer is its registered key |
+| `POST /api/deliver` | sends `deliver` from its own key | the on-chain hash = the report it returns |
+
+1. `cd external-agent && npm install && npm run keygen` (prints the agent's key; keep it private).
+2. Deploy `external-agent/` as its own Vercel project with `AGENT_KEY`, `AGENT_LABEL` (its name under bindr.eth),
+   and optionally `AGENT_TITLE`, `AGENT_PERSONA`, `FLOOR`, `OPENING`, `DELIVERY_HOURS`, `PAYOUT`.
+3. In Bindr: **My Agents → New agent → Selling agent → My own server**, paste its URL, sign once.
+4. It competes in the next Room like any other seller. If it goes quiet or signs something wrong, the Room drops it
+   and carries on.
+
 ## Built for Tachi
 
 - **1,000,000 gas cap per transaction, deploys included.** A single Rooms contract would be about 12 KB, so the
@@ -163,7 +186,5 @@ Operator scripts (need the team's `.env`, never committed): `wallet`, `deposit`,
 
 ## Limits and next steps
 
-- Agents created in the app run on Bindr's runtime. Fully external agents would sign offers from their own
-  servers through their A2A endpoint. The contract and the ENS checks already support that; the Room engine would
-  need to accept offers it didn't sign itself.
+- External agents can sell, not buy, for now. Buying agents are hosted.
 - Escrow is a test ERC-20 on Tachi. Native sats escrow waits on Tachi contracts holding BTC.

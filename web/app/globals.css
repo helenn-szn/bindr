@@ -790,3 +790,4 @@ button.secondary:hover { background: var(--hover); }
 .wpick:hover { background: var(--hover); border-color: var(--line-2); }
 .wpick img { border-radius: 6px; }
 .wpick-ph { width: 22px; height: 22px; border-radius: 6px; background: var(--panel-2); }
+.seg[hidden] { display: none; }

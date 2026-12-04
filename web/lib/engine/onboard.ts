@@ -1,9 +1,11 @@
 import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { decodeEventLog, encodeFunctionData, getAddress, isAddress, type Abi, type Address, type Hex } from "viem";
-import { addr, erc7930, tachiCall, TACHI_CHAIN_ID } from "../chain";
+import { addr, erc7930, tachiCall, TACHI_CHAIN_ID, TACHI_RPC } from "../chain";
 import { registryAbi as rAbi } from "../data";
 import { agent, agentKeys, derivedAgent, seal } from "./keys";
+import { ENDPOINT_KEY, callAgent, readCard, safeEndpoint, type Card } from "../external";
+import { TachiClient } from "@tachibtc/tachi-sdk-ts";
 import { PAYMENT_PREFERENCE, SEPOLIA_ID, TACHI_ID, accountsKey, consentTypedData, encodeAccounts, encodeProof, erc7930 as interop, paymentPreference, proofKey, verifyConsent } from "../ensips";
 import { deployResolver, grantAgentKeys, labelFree, parentName, registerSubname, sepoliaPub, setAddress, setData, setText } from "./ensAdmin";
 
@@ -37,6 +39,8 @@ export interface NewAgent {
   /** ENSIP-28 consent from the owner's wallet: expiry and EIP-712 signature over Consent{node, 11155111, owner, expiresAt}. */
   expiresAt: number;
   consentSig: Hex;
+  /** "Run it yourself": the agent's own server (protocol bindr-external/1). Bindr never holds its key. */
+  endpoint?: string;
 }
 
 export interface Onboarding {
@@ -47,6 +51,8 @@ export interface Onboarding {
   input: Omit<NewAgent, "consentSig"> & { consentSig: Hex };
   name: string;
   address: Address;
+  /** Set for external agents: their server, and their x-only Tachi key from their card. */
+  external?: { endpoint: string; xOnly: string };
   agentId?: string;
   resolver?: Address;
   steps: { step: string; url?: string }[];
@@ -72,10 +78,23 @@ export async function createOnboarding(input: NewAgent): Promise<Onboarding | st
   if (!LABEL_RE.test(label)) return "Pick a name of 3-24 lowercase letters, numbers or dashes.";
   if (agentKeys()?.[label] || ["treasury", "bindr", "admin", "team", "create", "mine", "new"].includes(label)) return `${label}.${parent} is reserved.`;
   if (input.role !== "buyer" && input.role !== "provider") return "Choose buyer or seller.";
-  if (!STYLES[input.style]) return "Choose a negotiation style.";
+  let external: Onboarding["external"];
+  let card: Card | undefined;
+  if (input.endpoint) {
+    if (input.role !== "provider") return "Only selling agents can run on their own server for now.";
+    const ep = safeEndpoint(String(input.endpoint));
+    if (!ep) return "The agent's URL must be a public https address.";
+    try {
+      card = await readCard(ep);
+    } catch (e) {
+      return `Couldn't reach your agent: ${(e as Error).message}`;
+    }
+    if (card.name !== `${label}.${parentName()}`) return `Your agent says its name is ${card.name}; set AGENT_LABEL=${label} on its server.`;
+    external = { endpoint: ep, xOnly: card.xOnly.toLowerCase() };
+  } else if (!STYLES[input.style]) return "Choose a negotiation style.";
   if (!isAddress(input.owner)) return "Connect a wallet first.";
-  const title = String(input.title ?? "").trim().slice(0, 48);
-  const context = String(input.context ?? "").trim().slice(0, 600);
+  const title = String(input.title || card?.title || "").trim().slice(0, 48);
+  const context = String(input.context || card?.persona || "").trim().slice(0, 600);
   if (title.length < 2) return "Give your agent a display name.";
   if (context.length < 20) return "Describe what your agent does in a sentence or two.";
   // The owner's ENSIP-28 consent doubles as the request's authorisation: it names this exact ENS name and wallet,
@@ -87,7 +106,7 @@ export async function createOnboarding(input: NewAgent): Promise<Onboarding | st
   const v = await verifyConsent(`${label}.${parent}`, SEPOLIA_ID, owner, { expiresAt: BigInt(exp), signature: input.consentSig }, sepoliaPub as never);
   if (!v.ok) return "The wallet signature doesn't match. Try again.";
   if (!(await labelFree(label))) return `${label}.${parent} is already taken.`;
-  const hours = input.role === "provider" ? Math.max(1, Math.min(72, Math.round(Number(input.deliveryHours) || 12))) : undefined;
+  const hours = input.role === "provider" ? Math.max(1, Math.min(72, Math.round(Number(card?.deliveryHours ?? input.deliveryHours) || 12))) : undefined;
   return {
     v: 1,
     id: randomBytes(6).toString("hex"),
@@ -100,13 +119,14 @@ export async function createOnboarding(input: NewAgent): Promise<Onboarding | st
       context,
       specialization: String(input.specialization ?? "").trim().slice(0, 160) || undefined,
       deliveryHours: hours,
-      style: input.style,
+      style: input.style ?? "balanced",
       owner,
       expiresAt: exp,
       consentSig: input.consentSig,
     },
     name: `${label}.${parent}`,
-    address: derivedAgent(label).tachi.address,
+    address: card ? card.address : derivedAgent(label).tachi.address,
+    external,
     steps: [],
     attempts: 0,
   };
@@ -120,9 +140,16 @@ type Rec = { kind: "text"; key: string; value: string; note?: string } | { kind:
 async function records(j: Onboarding): Promise<Rec[]> {
   const i = j.input;
   const t = (key: string, value: string, note?: string): Rec => ({ kind: "text", key, value, note });
-  const me = agent(i.label);
   const agentExp = BigInt(i.expiresAt);
-  const agentSig = await me.account.signTypedData(consentTypedData(j.name, TACHI_ID, me.tachi.address, agentExp));
+  let agentSig: Hex;
+  if (j.external) {
+    // The external agent signs its own ENSIP-28 consent; Bindr checks it before publishing.
+    const { data } = await callAgent<{ signature?: Hex; error?: string }>(j.external.endpoint, "consent", { name: j.name, expiresAt: i.expiresAt });
+    if (!data.signature) throw new Error(`The agent wouldn't sign its consent: ${data.error ?? "no signature"}`);
+    const v = await verifyConsent(j.name, TACHI_ID, j.address, { expiresAt: agentExp, signature: data.signature });
+    if (!v.ok) throw new Error(`The agent's consent doesn't verify (${v.reason})`);
+    agentSig = data.signature;
+  } else agentSig = await agent(i.label).account.signTypedData(consentTypedData(j.name, TACHI_ID, j.address, agentExp));
   const r: Rec[] = [
     t("description", i.title),
     t("bindr.role", i.role),
@@ -130,12 +157,14 @@ async function records(j: Onboarding): Promise<Rec[]> {
     t("bindr.owner", i.owner),
     t("bindr.availability", "available"),
     t("agent-endpoint[web]", `${process.env.BINDR_URL ?? "https://bindr-lac.vercel.app"}/agents/${i.label}`),
-    t("bindr.private", seal(JSON.stringify({ style: i.style })), "Private style (encrypted)"),
+    ...(j.external
+      ? [t(ENDPOINT_KEY, j.external.endpoint, "Endpoint: Bindr talks to your agent here"), t("bindr.runtime", "external")]
+      : [t("bindr.private", seal(JSON.stringify({ style: i.style })), "Private style (encrypted)")]),
     // ENSIP-28: the owner's wallet (Sepolia) and the agent's own key (Tachi), each with its signed consent
     { kind: "data", key: accountsKey(SEPOLIA_ID), value: encodeAccounts([i.owner]), note: "ENSIP-28: lists your wallet as the owner" },
     { kind: "data", key: proofKey(SEPOLIA_ID, i.owner), value: encodeProof(BigInt(i.expiresAt), i.consentSig), note: "ENSIP-28: your wallet's signed consent" },
-    { kind: "data", key: accountsKey(TACHI_ID), value: encodeAccounts([me.tachi.address]), note: "ENSIP-28: lists the agent's Tachi key" },
-    { kind: "data", key: proofKey(TACHI_ID, me.tachi.address), value: encodeProof(agentExp, agentSig), note: "ENSIP-28: the agent key's signed consent" },
+    { kind: "data", key: accountsKey(TACHI_ID), value: encodeAccounts([j.address]), note: "ENSIP-28: lists the agent's Tachi key" },
+    { kind: "data", key: proofKey(TACHI_ID, j.address), value: encodeProof(agentExp, agentSig), note: "ENSIP-28: the agent key's signed consent" },
   ];
   if (i.role === "provider") {
     r.push(t("bindr.service", "market-research"));
@@ -163,14 +192,19 @@ export async function advanceOnboarding(j: Onboarding): Promise<Onboarding> {
 }
 
 async function step(j: Onboarding) {
-  const me = agent(j.input.label);
+  const me = j.external ? null : agent(j.input.label);
+  const xOnly = j.external ? j.external.xOnly : me!.tachi.owner;
+  const sats = async () => {
+    const { vtxos } = await new TachiClient({ baseUrl: TACHI_RPC }).getAddressVtxos(xOnly);
+    return vtxos.filter((v) => !v.spent && !v.locked).reduce((t, v) => t + BigInt(v.amount), 0n);
+  };
   switch (j.stage) {
     case "fund": {
-      if ((await me.tachi.sats()) < GAS_SATS / 2n) {
+      if ((await sats()) < GAS_SATS / 2n) {
         const treasury = agentKeys()?.treasury?.tachi;
         if (!treasury) throw new Error("No demo treasury on this deployment.");
         if ((await treasury.sats()) < GAS_SATS + 3_000n) throw new Error("The demo treasury is low on sats right now.");
-        const r = await treasury.send(treasury.address, "0x", { pay: [{ owner: me.tachi.owner, amount: GAS_SATS }] });
+        const r = await treasury.send(treasury.address, "0x", { pay: [{ owner: xOnly, amount: GAS_SATS }] });
         j.steps.push({ step: `Sent ${GAS_SATS} sats of Tachi gas to the agent's key`, url: r.url });
       }
       j.stage = "register";
@@ -181,14 +215,25 @@ async function step(j: Onboarding) {
       const count = Number(await tachiCall<bigint>(registry(), regAbi(), "count"));
       for (let id = count; id > Math.max(0, count - 15); id--) {
         const [, account, name] = await tachiCall<[string, string, string]>(registry(), regAbi(), "agent", [BigInt(id)]);
-        if (name === j.name && account.toLowerCase() === me.tachi.address.toLowerCase()) j.agentId = String(id);
+        if (name === j.name && account.toLowerCase() === j.address.toLowerCase()) j.agentId = String(id);
       }
       if (j.agentId) {
         j.steps.push({ step: `Registered on Tachi as agent #${j.agentId}` });
         j.stage = "resolver";
         return;
       }
-      const r = await me.tachi.send(registry(), encodeFunctionData({ abi: regAbi(), functionName: "register", args: [j.name, me.tachi.address] }));
+      if (j.external) {
+        // The external agent registers itself, with its own key, in its own transaction.
+        const { data } = await callAgent<{ agentId?: string; tx?: string; error?: string }>(j.external.endpoint, "register", { name: j.name }, { timeoutMs: 120_000 });
+        if (!data.agentId) throw new Error(`The agent couldn't register itself: ${data.error ?? "no id"}`);
+        const [, account, name] = await tachiCall<[string, string, string]>(registry(), regAbi(), "agent", [BigInt(data.agentId)]);
+        if (name !== j.name || account.toLowerCase() !== j.address.toLowerCase()) throw new Error("The agent's registry entry doesn't match its card");
+        j.agentId = data.agentId;
+        j.steps.push({ step: `Your agent registered itself on Tachi as agent #${j.agentId}`, url: data.tx });
+        j.stage = "resolver";
+        return;
+      }
+      const r = await me!.tachi.send(registry(), encodeFunctionData({ abi: regAbi(), functionName: "register", args: [j.name, me!.tachi.address] }));
       for (const l of r.logs) {
         try {
           const d = decodeEventLog({ abi: regAbi(), topics: l.topics as [Hex, ...Hex[]], data: l.data as Hex });

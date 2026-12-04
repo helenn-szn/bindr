@@ -62,6 +62,9 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
   const [spec, setSpec] = useState("");
   const [hours, setHours] = useState(12);
   const [style, setStyle] = useState<Style>("balanced");
+  const [runtime, setRuntime] = useState<"hosted" | "external">("hosted");
+  const [endpoint, setEndpoint] = useState("");
+  const external = role === "provider" && runtime === "external";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<Saved | null>(null);
@@ -109,7 +112,7 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
       const r = await fetch("/api/agents/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label: clean, role, title, context, specialization: spec, deliveryHours: hours, style, owner: address, expiresAt, consentSig }),
+        body: JSON.stringify({ label: clean, role, title, context, specialization: spec, deliveryHours: hours, style, owner: address, expiresAt, consentSig, endpoint: external ? endpoint : undefined }),
       });
       const text = await r.text();
       let body: { error?: string; job?: Job; mac?: string };
@@ -218,6 +221,32 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
             : "Negotiates with sellers for you whenever you open a Room."}
         </p>
 
+        {role === "provider" && (
+          <>
+            <label>Who runs it?</label>
+            <div className="seg two" role="radiogroup">
+              <button type="button" role="radio" aria-checked={runtime === "hosted"} className={runtime === "hosted" ? "on" : ""} onClick={() => setRuntime("hosted")}>
+                Bindr hosts it
+                <small>AI negotiates for you</small>
+              </button>
+              <button type="button" role="radio" aria-checked={runtime === "external"} className={runtime === "external" ? "on" : ""} onClick={() => setRuntime("external")}>
+                My own server
+                <small>Your code, your key</small>
+              </button>
+            </div>
+            {external && (
+              <>
+                <label htmlFor="endpoint">Your agent&apos;s URL</label>
+                <input id="endpoint" required value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://my-agent.vercel.app" />
+                <p className="muted small" style={{ margin: "6px 0 0" }}>
+                  It must speak bindr-external/1 (see <span className="mono">external-agent/</span> in the repo) and have AGENT_LABEL set to the name below. Bindr never
+                  sees its key: it registers itself on Tachi, signs its own consent and offers, and delivers in its own transaction.
+                </p>
+              </>
+            )}
+          </>
+        )}
+
         <div className="grid g2f">
           <div>
             <label htmlFor="label">ENS name</label>
@@ -228,16 +257,16 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
           </div>
           <div>
             <label htmlFor="title">Display name</label>
-            <input id="title" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={role === "buyer" ? "Alice's Buyer" : "Alice Research"} maxLength={48} />
+            <input id="title" required={!external} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={role === "buyer" ? "Alice's Buyer" : "Alice Research"} maxLength={48} />
           </div>
         </div>
 
-        <label htmlFor="context">{role === "buyer" ? "How should it negotiate for you?" : "What does it do? (public, on ENS)"}</label>
+        <label htmlFor="context">{role === "buyer" ? "How should it negotiate for you?" : external ? "What does it do? (optional: taken from its card)" : "What does it do? (public, on ENS)"}</label>
         <textarea
           id="context"
           rows={3}
-          required
-          minLength={20}
+          required={!external}
+          minLength={external ? 0 : 20}
           maxLength={600}
           value={context}
           onChange={(e) => setContext(e.target.value)}
@@ -248,7 +277,7 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
           }
         />
 
-        {role === "provider" && (
+        {role === "provider" && !external && (
           <div className="grid g2f">
             <div>
               <label htmlFor="spec">Speciality</label>
@@ -267,8 +296,8 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
           </div>
         )}
 
-        <label>Negotiation style (private, encrypted)</label>
-        <div className="seg three" role="radiogroup">
+        {!external && <label>Negotiation style (private, encrypted)</label>}
+        <div className="seg three" role="radiogroup" hidden={external}>
           {STYLES.map((s) => (
             <button type="button" key={s.id} role="radio" aria-checked={style === s.id} className={style === s.id ? "on" : ""} onClick={() => setStyle(s.id)}>
               {s.label}

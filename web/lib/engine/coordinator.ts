@@ -45,6 +45,8 @@ export const RECORD_KEYS = [
   "agent-endpoint[web]",
   "bindr.owner",
   "bindr.private",
+  "agent-endpoint[bindr]",
+  "bindr.runtime",
 ] as const;
 
 export interface RegistryEntry {

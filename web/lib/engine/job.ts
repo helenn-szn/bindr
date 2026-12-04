@@ -13,6 +13,7 @@ import {
   type Address,
   type Hex,
   isAddress,
+  recoverTypedDataAddress,
 } from "viem";
 import { addr, tachiCall } from "../chain";
 import { bindrAbi as bAbi, registryAbi as rAbi } from "../data";
@@ -24,6 +25,7 @@ import { PAYMENT_PREFERENCE, SEPOLIA_ID, TACHI_ID, getEnsData, ownedAccounts, pa
 import { normalize } from "viem/ens";
 import { ROOT, byRole, directory } from "../directory";
 import { NETWORK, SCHEME, encodeHeader, type Requirements } from "../x402";
+import { ENDPOINT_KEY, callAgent, readCard, safeEndpoint } from "../external";
 import type { Rulebook } from "../rulebook";
 import { DOMAIN, TYPES, type AdmissionMsg, type OfferMsg } from "./eip712";
 import { checks as admissionChecks, discover, profileJson, type Profile } from "./coordinator";
@@ -302,7 +304,7 @@ async function stepAdmit(job: Job) {
   const coord = agent(label(staffOf(job).coordinator));
   if (job.providers.length === 0 && job.cursor === 0) {
     const found = await discover(null, [agent(label(staffOf(job).delivery)).tachi.address], job.policy);
-    const keep: (Profile & { ok: boolean; owner?: string })[] = [];
+    const keep: (Profile & { ok: boolean; owner?: string; endpoint?: string })[] = [];
     const escrow = addr("EscrowToken").toLowerCase();
     for (const f of found) {
       const name = f.profile.name;
@@ -318,12 +320,31 @@ async function stepAdmit(job: Job) {
       const keyListing = keys.find((k) => k.account.toLowerCase() === acct);
       // ENSIP-31: if the seller publishes payment preferences, this Room's escrow asset on Tachi must be one of them.
       const prefs = parse7930List(prefRaw);
+      // Who runs it: Bindr (it holds the registered key), or the agent's own server, whose card must name the registered key.
+      let runnable = canSign(label(name), [f.profile.registryAccount, f.profile.registryOwner]);
+      let runDetail = runnable ? "hosted by Bindr" : "no key and no endpoint";
+      let endpoint: string | undefined;
+      let cardPayout: string | undefined;
+      const ep = f.profile.records["bindr.runtime"] === "external" ? safeEndpoint(f.profile.records[ENDPOINT_KEY] ?? "") : null;
+      if (!runnable && ep) {
+        try {
+          const card = await readCard(ep);
+          runnable = card.address.toLowerCase() === acct && card.name === name;
+          runDetail = runnable ? `external agent at ${new URL(ep).host}` : `card at ${new URL(ep).host} doesn't match the registry`;
+          if (runnable) {
+            endpoint = ep;
+            cardPayout = card.payout;
+          }
+        } catch (e) {
+          runDetail = `external agent unreachable (${String((e as Error).message).slice(0, 80)})`;
+        }
+      }
       const refund = (job.owner ?? agent("treasury").tachi.address).toLowerCase();
       const extra = [
         {
-          rule: "Bindr can run this agent (its Tachi key is the one in the registry)",
-          pass: canSign(label(f.profile.name), [f.profile.registryAccount, f.profile.registryOwner]),
-          detail: f.profile.registryAccount,
+          rule: "The agent answers as its registered key: hosted by Bindr, or on its own server (bindr-external/1)",
+          pass: runnable,
+          detail: runDetail,
         },
         {
           rule: "ENSIP-28: the agent's Tachi key is listed on its name and signed its consent",
@@ -349,7 +370,9 @@ async function stepAdmit(job: Job) {
       const all = [...f.checks, ...extra];
       const ok = all.every((c) => c.pass);
       job.admissions.push({ name: f.profile.name, admitted: ok, checks: all });
-      if (ok) keep.push({ ...f.profile, ok, owner });
+      // External agents are paid where their card says, if that's their verified owner; otherwise to their own key.
+      const payTo = endpoint ? (owner && cardPayout?.toLowerCase() === owner.toLowerCase() ? owner : undefined) : owner;
+      if (ok) keep.push({ ...f.profile, ok, owner: payTo, endpoint });
       else job.steps.push({ step: `Reject ${f.profile.name}`, actor: staffOf(job).coordinator, ok: false, rules: all.filter((c) => !c.pass).map((c) => c.rule) });
     }
     job.providers = keep.map((p) => ({
@@ -358,7 +381,8 @@ async function stepAdmit(job: Job) {
       specialization: p.records["bindr.specialization"] ?? "",
       deliveryHours: Number(p.records["bindr.delivery-hours"] ?? job.policy.maxDeliveryHours),
       owner: p.owner,
-      style: p.owner ? styleOf(p.records["bindr.private"]) : undefined,
+      style: p.owner && !p.endpoint ? styleOf(p.records["bindr.private"]) : undefined,
+      endpoint: p.endpoint,
     }));
     (job as Job & { _profiles?: unknown })._profiles = keep.map((p) => big({ ...p }));
     if (!job.providers.length) throw new Error("No provider passed the ENS checks");
@@ -389,6 +413,34 @@ async function stepAdmit(job: Job) {
   }
 }
 
+/** One negotiation turn from an external agent, over HTTP. Numbers are bounded; text is trimmed. */
+async function externalTurn(job: Job, p: ProviderProfile, round: number) {
+  const P = job.policy;
+  const last = job.negotiation.filter((m) => m.to === p.name).at(-1);
+  const { status, data } = await callAgent<{ message?: string; price?: number; hours?: number; terms?: string; error?: string }>(p.endpoint!, "negotiate", {
+    room: { id: job.roomId, task: P.task, minPrice: P.minPrice, maxPrice: P.maxPrice, maxDeliveryHours: P.maxDeliveryHours },
+    round,
+    buyerMessage: last?.text,
+  });
+  const price = Math.round(Number(data.price));
+  const hours = Math.round(Number(data.hours));
+  if (status !== 200 || !(price >= 1 && price <= P.maxPrice * 2) || !(hours >= 1 && hours <= 720) || !data.terms) throw new Error(data.error ?? `bad reply (${status})`);
+  return { text: String(data.message ?? "").slice(0, 600) || `Offer: ${price} in ${hours}h.`, price, hours, terms: String(data.terms).slice(0, 240) };
+}
+
+/** Removes a misbehaving external agent from this Room; everyone else carries on. */
+function dropProvider(job: Job, name: string, why: string) {
+  job.providers = job.providers.filter((x) => x.name !== name);
+  delete job.draft[name];
+  delete job.trials[name];
+  job.turn = 0;
+  job.steps.push({ step: `Dropped ${name}: ${why}`, actor: staffOf(job).coordinator, ok: false });
+  if (job.cursor >= job.providers.length) {
+    job.stage = job.stage === "negotiate" ? "trial" : job.stage === "trial" ? "rank" : job.stage;
+    job.cursor = 0;
+  }
+}
+
 async function stepNegotiate(job: Job) {
   // One message per call, so the browser can show the conversation as it happens.
   useBudget(job.policy.maxPrice);
@@ -396,7 +448,13 @@ async function stepNegotiate(job: Job) {
   const turn = job.turn ?? 0;
   if (turn === 0 || turn === 2) {
     const round = turn === 0 ? 1 : 2;
-    const offer = await providerTurn(job.policy, p, job.negotiation, round);
+    let offer: { text: string; price: number; hours: number; terms: string };
+    try {
+      offer = p.endpoint ? await externalTurn(job, p, round) : await providerTurn(job.policy, p, job.negotiation, round);
+    } catch (e) {
+      if (!p.endpoint) throw e;
+      return dropProvider(job, p.name, `didn't answer the negotiation (${String((e as Error).message).slice(0, 80)})`);
+    }
     job.negotiation.push({ from: p.name, to: staffOf(job).buyer, round, text: offer.text, price: offer.price, hours: offer.hours });
     job.draft[p.name] = { price: offer.price, hours: offer.hours, terms: offer.terms };
   } else {
@@ -429,7 +487,7 @@ type TrialPay = { sats: string; requestId?: string; ticket?: string; requestUrl?
  * has verified the payment on Tachi. Progress is saved after each payment, so a retry never pays twice.
  */
 async function paidTrial(job: Job, p: ProviderProfile): Promise<string> {
-  const url = `${appUrl()}/api/agents/${label(p.name)}/trial`;
+  const url = p.endpoint ? `${p.endpoint}/api/trial` : `${appUrl()}/api/agents/${label(p.name)}/trial`;
   const body = JSON.stringify({ roomId: job.roomId, task: job.policy.task });
   const pays = ((job as Job & { trialPays?: Record<string, TrialPay> }).trialPays ??= {});
   let tp = pays[p.name];
@@ -469,8 +527,14 @@ async function stepTrial(job: Job) {
   } catch (e) {
     const paid = (job as Job & { trialPays?: Record<string, TrialPay> }).trialPays?.[p.name]?.payTx;
     if (paid && job.attempts < 2) throw e; // paid but no answer yet: retry the same payment
-    job.steps.push({ step: `x402 trial with ${p.name} didn't complete (${String((e as Error).message).slice(0, 120)}); scored on an unpaid trial instead`, actor: staffOf(job).buyer, ok: false });
-    job.trials[p.name] = await trial(job.policy, p);
+    if (p.endpoint) {
+      // Never write an answer on an external agent's behalf.
+      job.steps.push({ step: `x402 trial with ${p.name} didn't complete (${String((e as Error).message).slice(0, 120)}); no trial answer`, actor: staffOf(job).buyer, ok: false });
+      job.trials[p.name] = "(no trial answer)";
+    } else {
+      job.steps.push({ step: `x402 trial with ${p.name} didn't complete (${String((e as Error).message).slice(0, 120)}); scored on an unpaid trial instead`, actor: staffOf(job).buyer, ok: false });
+      job.trials[p.name] = await trial(job.policy, p);
+    }
   }
   job.cursor++;
   if (job.cursor >= job.providers.length) {
@@ -499,7 +563,20 @@ async function stepRank(job: Job) {
       nonce: 1n,
       expiry,
     };
-    const signature = await agent(label(p.name)).account.signTypedData({ domain: DOMAIN, types: TYPES, primaryType: "Offer", message: o });
+    let signature: Hex;
+    if (p.endpoint) {
+      // The external agent signs its own offer; Bindr checks the signature is its registered key's.
+      try {
+        const { data } = await callAgent<{ signature?: Hex; error?: string }>(p.endpoint, "offer", { offer: big({ ...o }), terms: d.terms });
+        if (!data.signature) throw new Error(data.error ?? "no signature");
+        const who = await recoverTypedDataAddress({ domain: DOMAIN, types: TYPES, primaryType: "Offer", message: o, signature: data.signature });
+        if (who.toLowerCase() !== a.address.toLowerCase()) throw new Error("signed by the wrong key");
+        signature = data.signature;
+      } catch (e) {
+        job.steps.push({ step: `${p.name} didn't sign its offer (${String((e as Error).message).slice(0, 100)}); left out of the ranking`, actor: p.name, ok: false });
+        continue;
+      }
+    } else signature = await agent(label(p.name)).account.signTypedData({ domain: DOMAIN, types: TYPES, primaryType: "Offer", message: o });
     job.offers.push({ name: p.name, ...big({ ...o }), terms: d.terms, signature });
   }
   job.steps.push({ step: `${job.offers.length} providers sign offers bound to Room ${job.roomId}`, actor: "providers", ok: true });
@@ -561,6 +638,17 @@ async function stepDeliver(job: Job) {
   const top = job.result!.winner;
   const p = job.providers.find((x) => x.name === top)!;
   const o = job.offers.find((x) => x.name === top)!;
+  if (p.endpoint) {
+    // The external agent delivers in its own Tachi transaction; Bindr checks the on-chain hash matches its report.
+    const { data: d } = await callAgent<{ report?: string; tx?: string; error?: string }>(p.endpoint, "deliver", { roomId: job.roomId, task: job.policy.task, terms: o.terms }, { timeoutMs: 120_000 });
+    if (!d.report) throw new Error(`${top} didn't deliver: ${d.error ?? "no report"}`);
+    const r = await tachiCall<{ status: number; deliveryHash: Hex }>(addr("Bindr"), bindrAbi, "room", [BigInt(job.roomId!)]);
+    if (r.status !== 3 || r.deliveryHash !== keccak256(stringToHex(d.report))) throw new Error(`${top}'s delivery isn't on Tachi yet`);
+    job.report = d.report;
+    job.steps.push({ step: `${top} delivers from its own server (its own Tachi transaction; report hash matches)`, actor: top, ok: true, tx: d.tx });
+    job.stage = "verify";
+    return;
+  }
   job.report = await writeReport(job.policy, p, o.terms);
   const s = await agent(label(top)).tachi.send(addr("Bindr"), data("deliver", [BigInt(job.roomId!), keccak256(stringToHex(job.report))]));
   job.steps.push({ step: `${top} delivers (report hash on-chain)`, actor: top, ok: true, tx: s.url, gas: s.gas_used });

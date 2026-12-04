@@ -31,6 +31,8 @@ const KEYS = [
   "agent-context",
   "agent-endpoint[web]",
   "bindr.owner",
+  "agent-endpoint[bindr]",
+  "bindr.runtime",
 ] as const;
 
 export type DirAgent = {
@@ -52,6 +54,8 @@ export type DirAgent = {
    * Null = one of Bindr's own agents (or an owner claim that doesn't verify).
    */
   ownerWallet: string | null;
+  /** Set for agents that run on their own servers (bindr-external/1). */
+  endpoint: string | null;
 };
 export type Directory = { root: string; registry: string; registryFromEns: boolean; agents: DirAgent[]; readAt: string };
 
@@ -99,13 +103,14 @@ async function load(): Promise<Directory> {
           deliveryHours: r["bindr.delivery-hours"] ? Number(r["bindr.delivery-hours"]) : null,
           context: r["agent-context"],
           ownerWallet: owner?.account ?? null,
+          endpoint: r["bindr.runtime"] === "external" ? r["agent-endpoint[bindr]"] : null,
         } satisfies DirAgent;
       }),
   );
   return { root: ROOT, registry, registryFromEns: !!fromEns, agents, readAt: new Date().toISOString() };
 }
 
-const cached = unstable_cache(load, ["bindr-directory-v3"], { revalidate: 60, tags: ["directory"] });
+const cached = unstable_cache(load, ["bindr-directory-v4"], { revalidate: 60, tags: ["directory"] });
 
 /** The directory, or null if Tachi or ENS can't be reached right now. */
 export async function directory(): Promise<Directory | null> {

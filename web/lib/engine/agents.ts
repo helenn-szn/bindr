@@ -25,6 +25,8 @@ export interface ProviderProfile {
   style?: { floor: number; open: number };
   /** The person's wallet that owns this agent, if any. */
   owner?: string;
+  /** External agents only: their own server (bindr-external/1). Bindr never holds their key. */
+  endpoint?: string;
 }
 
 /** The buyer side of a Room: Bindr's house buyer, or a person's own buying agent. */
