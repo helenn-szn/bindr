@@ -101,10 +101,10 @@ export function MyAgents() {
       {agents === null ? (
         <p className="muted">Reading your agents from ENS…</p>
       ) : (
-        <>
+        <div className="mygroups">
           {group("Buying agents", buyers, "buyer", "Negotiates for you when you open a Room.")}
           {group("Selling agents", sellers, "provider", "Competes for Rooms and gets paid to your wallet.")}
-        </>
+        </div>
       )}
     </div>
   );

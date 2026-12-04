@@ -909,3 +909,8 @@ button.secondary:hover { background: var(--hover); }
 .wpick-ph.demo { background: linear-gradient(135deg, var(--primary), #7fe3e0); }
 .wdemo { font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; padding: 2px 6px; border-radius: 6px; background: rgba(127, 176, 255, .12); color: var(--blue); }
 .wfull + .wfull { margin-top: 8px; }
+
+/* My Agents: buyers and sellers side by side */
+.mygroups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; }
+.mygroups .agentgrid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+@media (max-width: 860px) { .mygroups { grid-template-columns: 1fr; gap: 16px; } }
