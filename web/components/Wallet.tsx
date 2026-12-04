@@ -1,17 +1,63 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
 /**
  * Wallet connection. Uses EIP-6963 so each installed wallet (MetaMask, Rabby, Phantom, Coinbase…) announces
  * itself and the person picks one, instead of every extension fighting over window.ethereum.
  * Falls back to window.ethereum for wallets that don't announce themselves.
+ *
+ * There is also a built-in demo wallet: a fresh key made in this browser and kept in localStorage, so anyone
+ * (a judge, say) can open Rooms and create agents without an extension or their real wallet. It is a real key that
+ * signs real messages; it just never holds anything of value. Visitors start on it automatically.
  */
 type Eth = {
   request: (a: { method: string; params?: unknown[] }) => Promise<unknown>;
   on?: (e: string, f: (x: unknown) => void) => void;
   removeListener?: (e: string, f: (x: unknown) => void) => void;
 };
-export type WalletOption = { id: string; name: string; icon?: string; provider: Eth };
+export type WalletOption = { id: string; name: string; icon?: string; provider: Eth; demo?: boolean };
+
+const DEMO_KEY = "bindr.demoKey";
+/** A throwaway in-browser wallet that answers the few EIP-1193 calls Bindr makes. */
+function demoWallet(): WalletOption {
+  let pk: `0x${string}` | null = null;
+  try {
+    pk = localStorage.getItem(DEMO_KEY) as `0x${string}` | null;
+    if (!pk || !/^0x[0-9a-f]{64}$/i.test(pk)) {
+      pk = generatePrivateKey();
+      localStorage.setItem(DEMO_KEY, pk);
+    }
+  } catch {
+    pk = pk ?? generatePrivateKey();
+  }
+  const account = privateKeyToAccount(pk);
+  let chainId = "0xaa36a7"; // Sepolia
+  const provider: Eth = {
+    request: async ({ method, params = [] }) => {
+      switch (method) {
+        case "eth_requestAccounts":
+        case "eth_accounts":
+          return [account.address];
+        case "eth_chainId":
+          return chainId;
+        case "wallet_switchEthereumChain":
+          chainId = (params[0] as { chainId: string }).chainId;
+          return null;
+        case "personal_sign":
+          return account.signMessage({ message: { raw: params[0] as `0x${string}` } });
+        case "eth_signTypedData_v4": {
+          const td = JSON.parse(params[1] as string) as { domain: Record<string, unknown>; types: Record<string, { name: string; type: string }[]>; primaryType: string; message: Record<string, unknown> };
+          const { EIP712Domain: _, ...types } = td.types;
+          return account.signTypedData({ domain: td.domain, types, primaryType: td.primaryType, message: td.message } as never);
+        }
+        default:
+          throw new Error(`The demo wallet can't do ${method}.`);
+      }
+    },
+  };
+  return { id: "demo", name: "Demo wallet", provider, demo: true };
+}
 
 type Info = { ensName: string | null; balance: string };
 type Ctx = {
@@ -20,8 +66,10 @@ type Ctx = {
   hasWallet: boolean;
   connecting: boolean;
   error: string | null;
-  /** Wallets found in this browser. More than one → the button shows a picker. */
+  /** Wallets found in this browser, the demo wallet first. */
   wallets: WalletOption[];
+  /** True while the connected account is the built-in demo wallet. */
+  isDemo: boolean;
   /** Connect: with one wallet, asks it straight away; with several, pass the one the person picked. */
   connect: (id?: string) => Promise<void>;
   disconnect: () => void;
@@ -42,6 +90,7 @@ const WalletCtx = createContext<Ctx>({
   connecting: false,
   error: null,
   wallets: [],
+  isDemo: false,
   connect: async () => {},
   disconnect: () => {},
   refresh: () => {},
@@ -92,6 +141,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const active = useRef<Eth | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
 
   const load = useCallback((a: string | null) => {
     setInfo(null);
@@ -105,7 +155,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   // Discover wallets (EIP-6963), plus window.ethereum as a fallback.
   useEffect(() => {
     const found = new Map<string, WalletOption>();
+    found.set("demo", demoWallet());
     const publish = () => setWallets([...found.values()]);
+    publish();
     const onAnnounce = (e: Event) => {
       const d = (e as CustomEvent).detail as { info: { uuid: string; name: string; icon?: string; rdns?: string }; provider: Eth };
       if (!d?.provider) return;
@@ -116,7 +168,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     window.dispatchEvent(new Event("eip6963:requestProvider"));
     const t = setTimeout(() => {
       const legacy = (window as unknown as { ethereum?: Eth }).ethereum;
-      if (legacy && found.size === 0) {
+      if (legacy && found.size === 1) {
         found.set("injected", { id: "injected", name: "Browser wallet", provider: legacy });
         publish();
       }
@@ -128,11 +180,26 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Reconnect silently to the wallet used last time, if it still exposes the same account.
+  // A first-time visitor (or one who never picked a wallet) starts on the demo wallet.
   useEffect(() => {
+    if (active.current || wallets.length === 0) return;
     const rememberedId = read(KEY_ID);
     const remembered = read(KEY);
-    if (!remembered || active.current) return;
-    const w = wallets.find((x) => x.id === rememberedId) ?? (wallets.length === 1 ? wallets[0] : undefined);
+    if (!remembered || !rememberedId || rememberedId === "demo") {
+      if (read("bindr.walletOff") === "1") return; // they disconnected on purpose
+      const d = wallets.find((x) => x.demo)!;
+      d.provider.request({ method: "eth_accounts" }).then((accs) => {
+        const a = (accs as string[])[0];
+        active.current = d.provider;
+        setActiveId("demo");
+        setAddress(a);
+        store(KEY, a);
+        store(KEY_ID, "demo");
+        load(a);
+      });
+      return;
+    }
+    const w = wallets.find((x) => x.id === rememberedId);
     if (!w) return;
     w.provider
       .request({ method: "eth_accounts" })
@@ -140,6 +207,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         const a = (accs as string[])[0];
         if (a && a.toLowerCase() === remembered.toLowerCase()) {
           active.current = w.provider;
+          setActiveId(w.id);
           setAddress(a);
           load(a);
         }
@@ -163,12 +231,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const connect = async (id?: string) => {
     setError(null);
-    if (wallets.length === 0) {
-      window.open("https://metamask.io/download/", "_blank", "noopener");
-      return;
-    }
     // (onClick={connect} passes the click event: only a string is a wallet id)
     const pick = typeof id === "string" ? id : undefined;
+    // No extension installed: the demo wallet is the only choice, so use it straight away.
     const w = pick ? wallets.find((x) => x.id === pick) : wallets.length === 1 ? wallets[0] : undefined;
     if (!w) {
       setPickerOpen(true); // several wallets: let the person choose
@@ -181,9 +246,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const a = accs[0] ?? null;
       if (!a) throw new Error("The wallet didn't share an account.");
       active.current = w.provider;
+      setActiveId(w.id);
       setAddress(a);
       store(KEY, a);
       store(KEY_ID, w.id);
+      store("bindr.walletOff", null);
       load(a);
     } catch (e) {
       setError(friendly(e));
@@ -193,10 +260,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const disconnect = () => {
     active.current = null;
+    setActiveId(null);
     setAddress(null);
     setInfo(null);
     store(KEY, null);
     store(KEY_ID, null);
+    store("bindr.walletOff", "1");
   };
 
   const sign = async (message: string) => {
@@ -235,6 +304,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         address,
         info,
         hasWallet: wallets.length > 0,
+        isDemo: activeId === "demo",
         connecting,
         error,
         wallets,

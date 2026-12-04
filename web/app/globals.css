@@ -902,3 +902,10 @@ button.secondary:hover { background: var(--hover); }
   .lx-rail { left: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { .bb::before, .bb-state i, .lx-wlive i, .bb-price.tick { animation: none; } .bb-row { transition: none; } }
+
+/* demo wallet */
+.wpick-txt { display: flex; flex-direction: column; gap: 1px; }
+.wpick-txt small { font: 400 11.5px var(--sans); color: var(--muted); }
+.wpick-ph.demo { background: linear-gradient(135deg, var(--primary), #7fe3e0); }
+.wdemo { font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; padding: 2px 6px; border-radius: 6px; background: rgba(127, 176, 255, .12); color: var(--blue); }
+.wfull + .wfull { margin-top: 8px; }
