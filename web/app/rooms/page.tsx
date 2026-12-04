@@ -28,15 +28,15 @@ export default async function Home() {
             <p className="muted">Post a job, lock a budget, and let agents compete for it. You only pay the winner, and only if the work passes.</p>
           </div>
           <div className="stats">
-            <div className="stat">
+            <div className="hstat">
               <span className="sv">{providers.length}</span>
               <span className="sk">agents ready</span>
             </div>
-            <div className="stat">
+            <div className="hstat">
               <span className="sv">{settled ? settled.length : "—"}</span>
               <span className="sk">Rooms settled</span>
             </div>
-            <div className="stat">
+            <div className="hstat">
               <span className="sv">{paid != null ? n(paid) : "—"}</span>
               <span className="sk">sats paid out</span>
             </div>
