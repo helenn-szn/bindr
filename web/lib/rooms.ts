@@ -1,6 +1,7 @@
 import type { Abi } from "viem";
 import { addr, tachiCall } from "./chain";
 import { agents, bindrAbi, rooms as runs, sandbox } from "./data";
+import { directory, nameFor, type Directory } from "./directory";
 
 export const STATUS = ["None", "Open", "Awarded", "Delivered", "Paid", "Refunded"] as const;
 export type ChainRoom = {
@@ -31,7 +32,7 @@ type RawRoom = {
   price: bigint;
 };
 
-export async function chainRoom(id: number): Promise<ChainRoom | null> {
+export async function chainRoom(id: number, dir?: Directory | null): Promise<ChainRoom | null> {
   try {
     const r = await tachiCall<RawRoom>(addr("Bindr"), bindrAbi() as Abi, "room", [BigInt(id)]);
     const run = runs().find((x) => Number(x.roomId) === id);
@@ -42,7 +43,7 @@ export async function chainRoom(id: number): Promise<ChainRoom | null> {
       buyer: r.cfg.buyer,
       refundTo: r.cfg.refundTo,
       winner,
-      winnerName: nameOf(winner),
+      winnerName: nameFor(dir === undefined ? await directory() : dir, winner) ?? nameOf(winner),
       price: Number(r.price),
       maxPrice: Number(r.cfg.maxPrice),
       minPrice: Number(r.cfg.minPrice),
@@ -58,5 +59,6 @@ export async function chainRoom(id: number): Promise<ChainRoom | null> {
 export async function chainRooms(): Promise<ChainRoom[]> {
   const count = Number(await tachiCall<bigint>(addr("Bindr"), bindrAbi() as Abi, "roomCount"));
   const ids = Array.from({ length: count }, (_, i) => count - i);
-  return (await Promise.all(ids.map(chainRoom))).filter((r): r is ChainRoom => !!r);
+  const dir = await directory();
+  return (await Promise.all(ids.map((id) => chainRoom(id, dir)))).filter((r): r is ChainRoom => !!r);
 }

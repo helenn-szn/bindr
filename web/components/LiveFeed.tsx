@@ -3,7 +3,6 @@ import { useEffect, useRef } from "react";
 import { label } from "@/lib/fleet";
 
 type Msg = { from: string; to: string; round: number; text: string; price?: number; hours?: number };
-const BUYER = "procurement.bindr.eth";
 const n = (v: number) => v.toLocaleString("en-US");
 
 export function LiveFeed({
@@ -11,12 +10,15 @@ export function LiveFeed({
   draft,
   typing,
   maxPrice,
+  buyer = "procurement.bindr.eth",
 }: {
   messages: Msg[];
   draft: Record<string, { price: number; hours: number; terms: string }>;
   typing?: string;
   maxPrice: number;
+  buyer?: string;
 }) {
+  const BUYER = buyer;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;
@@ -37,7 +39,7 @@ export function LiveFeed({
             return (
               <div key={i} className={`msg pop ${buyer ? "buyer" : ""}`}>
                 <div className="who">
-                  {buyer ? `procurement → ${label(m.to)}` : label(m.from)}
+                  {buyer ? `${label(BUYER)} → ${label(m.to)}` : label(m.from)}
                   {m.price ? ` · ${n(m.price)} sats / ${m.hours}h` : ""}
                 </div>
                 {m.text}
@@ -46,7 +48,7 @@ export function LiveFeed({
           })}
           {typing && (
             <div className={`msg typing ${typing === BUYER ? "buyer" : ""}`}>
-              <div className="who">{typing === BUYER ? "procurement" : label(typing)} is typing</div>
+              <div className="who">{label(typing)} is typing</div>
               <span className="dots" aria-label="typing">
                 <i />
                 <i />

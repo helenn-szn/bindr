@@ -748,3 +748,7 @@ button.secondary:hover { background: var(--hover); }
   .roomrow { grid-template-columns: auto minmax(0, 1fr) auto; }
   .rr-money { display: none; }
 }
+.dirnote { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(11, 23, 38, .5); }
+.online.busy { color: #ffd27f; }
+.online.busy i { background: #ffd27f; animation: none; }
+.ac-spec { margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

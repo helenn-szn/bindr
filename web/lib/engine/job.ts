@@ -18,6 +18,7 @@ import { addr, tachiCall } from "../chain";
 import { bindrAbi as bAbi, registryAbi as rAbi } from "../data";
 import { explain } from "../rules";
 import { agent, agentKeys } from "./keys";
+import { byRole, directory } from "../directory";
 import { DOMAIN, TYPES, type AdmissionMsg, type OfferMsg } from "./eip712";
 import { checks as admissionChecks, discover, profileJson, type Profile } from "./coordinator";
 import { DEFAULT_POLICY, canonical, hashJson, rank, type Policy, type Scored } from "./policy";
@@ -30,8 +31,36 @@ const tokenAbi = parseAbi([
   "function approve(address spender, uint256 amount) returns (bool)",
   "function balanceOf(address) view returns (uint256)",
 ]);
-const RANKERS = ["ranker-1", "ranker-2", "ranker-3"];
-const RANK_SIGNERS = RANKERS.slice(0, 2);
+
+// ---------------------------------------------------------------- staff, found on ENS
+// The buyer, coordinator, rankers and delivery evaluator are not a fixed list: they're the agents in the
+// AgentRegistry on Tachi whose ENS records give that bindr.role, and whose registry key this server holds.
+type Staff = { buyer: string; coordinator: string; rankers: string[]; delivery: string };
+
+async function findStaff(quorum: number): Promise<Staff> {
+  const dir = await directory();
+  if (!dir) throw new Error("Couldn't reach ENS or Tachi to find this Room's evaluators. Retrying…");
+  const keys = agentKeys() ?? {};
+  const usable = (role: string) =>
+    byRole(dir, role).filter((a) => {
+      if (!keys[a.label]) return false;
+      const mine = agent(a.label).tachi.address.toLowerCase();
+      return [a.account, a.owner].some((x) => x.toLowerCase() === mine); // the key must control the registry entry
+    });
+  const pick = (role: string) => {
+    const a = usable(role)[0];
+    if (!a) throw new Error(`No ${role} agent found on ENS that this deployment can sign for.`);
+    return a.name;
+  };
+  const rankers = usable("ranker").map((a) => a.name);
+  if (rankers.length < quorum) throw new Error(`Found ${rankers.length} ranking evaluators on ENS, need at least ${quorum}.`);
+  return { buyer: pick("buyer"), coordinator: pick("coordinator"), rankers, delivery: pick("delivery") };
+}
+const staffOf = (job: Job) => {
+  if (!job.staff) throw new Error("Room staff not resolved yet");
+  return job.staff;
+};
+const signersOf = (job: Job) => staffOf(job).rankers.slice(0, job.policy.rankQuorum ?? 2);
 
 export const STAGES = ["open", "admit", "negotiate", "trial", "rank", "award", "deliver", "verify", "rate", "done"] as const;
 export type Stage = (typeof STAGES)[number] | "failed";
@@ -93,6 +122,7 @@ export interface Job {
   ranked?: string[];
   rankSigs?: string[];
   rankingSigners: string[];
+  staff?: Staff;
   report?: string;
   deliveryVerdict?: { approve: boolean; reason: string };
   result?: { winner: string; price: string; payout: string };
@@ -116,9 +146,7 @@ export function ready(): string | null {
   } catch (e) {
     return (e as Error).message;
   }
-  for (const l of ["treasury", "procurement", "coordinator", "delivery", ...RANKERS, "insight", "oracle", "scout", "nexus", "atlas"]) {
-    if (!agentKeys()![l]) return `AGENT_KEYS is missing "${l}".`;
-  }
+  if (!agentKeys()!.treasury) return 'AGENT_KEYS is missing "treasury".';
   return null;
 }
 
@@ -158,7 +186,7 @@ export function createJob(input: NewRoom): Job {
     trials: {},
     offers: [],
     scores: [],
-    rankingSigners: RANK_SIGNERS.map((l) => `${l}.bindr.eth`),
+    rankingSigners: [],
   };
 }
 
@@ -171,6 +199,15 @@ const big = (o: Record<string, unknown>) => JSON.parse(JSON.stringify(o, (_, v) 
 async function stepOpen(job: Job) {
   const treasury = agent("treasury").tachi;
   const p = job.policy;
+  if (!job.staff) {
+    job.staff = await findStaff(p.rankQuorum ?? 2);
+    job.rankingSigners = signersOf(job);
+    job.steps.push({
+      step: `Found on ENS: buyer ${job.staff.buyer}, ${job.staff.rankers.length} ranking evaluators, delivery evaluator ${job.staff.delivery}`,
+      actor: job.staff.coordinator,
+      ok: true,
+    });
+  }
   const max = BigInt(p.maxPrice);
   if ((await treasury.sats()) < 3_000n) throw new Error("The demo treasury is out of gas. Try again later.");
   const token = addr("EscrowToken");
@@ -181,10 +218,10 @@ async function stepOpen(job: Job) {
 
   const t0 = await treasury.chainTime();
   const cfg = {
-    buyer: agent("procurement").tachi.address,
+    buyer: agent(label(staffOf(job).buyer)).tachi.address,
     token,
     refundTo: job.owner ?? treasury.address,
-    attester: agent("coordinator").tachi.address,
+    attester: agent(label(staffOf(job).coordinator)).tachi.address,
     minPrice: BigInt(p.minPrice),
     maxPrice: max,
     maxDeliverySeconds: p.maxDeliveryHours * 3600,
@@ -195,8 +232,8 @@ async function stepOpen(job: Job) {
     deliveryQuorum: p.deliveryQuorum,
     policyHash: job.policyHash,
   };
-  const rankers = RANKERS.map((l) => agent(l).tachi.address);
-  const approvers = [agent("delivery").tachi.address];
+  const rankers = staffOf(job).rankers.map((n) => agent(label(n)).tachi.address);
+  const approvers = [agent(label(staffOf(job).delivery)).tachi.address];
   const o = await treasury.send(addr("Bindr"), data("openRoom", [cfg, rankers, approvers]));
   let id: bigint | undefined;
   for (const l of o.logs) {
@@ -213,15 +250,15 @@ async function stepOpen(job: Job) {
 }
 
 async function stepAdmit(job: Job) {
-  const coord = agent("coordinator");
+  const coord = agent(label(staffOf(job).coordinator));
   if (job.providers.length === 0 && job.cursor === 0) {
-    const found = await discover(null, [agent("delivery").tachi.address], job.policy);
+    const found = await discover(null, [agent(label(staffOf(job).delivery)).tachi.address], job.policy);
     const keep: (Profile & { ok: boolean })[] = [];
     for (const f of found) {
       const ok = f.checks.every((c) => c.pass) && !!agentKeys()![label(f.profile.name)];
       job.admissions.push({ name: f.profile.name, admitted: ok, checks: f.checks });
       if (ok) keep.push({ ...f.profile, ok });
-      else job.steps.push({ step: `Reject ${f.profile.name}`, actor: "coordinator.bindr.eth", ok: false, rules: f.checks.filter((c) => !c.pass).map((c) => c.rule) });
+      else job.steps.push({ step: `Reject ${f.profile.name}`, actor: staffOf(job).coordinator, ok: false, rules: f.checks.filter((c) => !c.pass).map((c) => c.rule) });
     }
     job.providers = keep.map((p) => ({
       name: p.name,
@@ -249,7 +286,7 @@ async function stepAdmit(job: Job) {
   job.admitted[p.name] = { address: p.address as Address, agentId: String(p.agentId), reputation: p.reputation };
   const entry = job.admissions.find((a) => a.name === p.name);
   if (entry) entry.attestation = big({ ...msg });
-  job.steps.push({ step: `Admit ${p.name} (verified through ENS)`, actor: "coordinator.bindr.eth", ok: true, tx: s.url, gas: s.gas_used });
+  job.steps.push({ step: `Admit ${p.name} (verified through ENS)`, actor: staffOf(job).coordinator, ok: true, tx: s.url, gas: s.gas_used });
   job.cursor++;
   if (job.cursor >= profiles.length) {
     delete (job as Job & { _profiles?: unknown })._profiles;
@@ -266,11 +303,11 @@ async function stepNegotiate(job: Job) {
   if (turn === 0 || turn === 2) {
     const round = turn === 0 ? 1 : 2;
     const offer = await providerTurn(job.policy, p, job.negotiation, round);
-    job.negotiation.push({ from: p.name, to: "procurement.bindr.eth", round, text: offer.text, price: offer.price, hours: offer.hours });
+    job.negotiation.push({ from: p.name, to: staffOf(job).buyer, round, text: offer.text, price: offer.price, hours: offer.hours });
     job.draft[p.name] = { price: offer.price, hours: offer.hours, terms: offer.terms };
   } else {
     const ask = await buyerTurn(job.policy, p, job.draft[p.name], 2);
-    job.negotiation.push({ from: "procurement.bindr.eth", to: p.name, round: 2, text: ask });
+    job.negotiation.push({ from: staffOf(job).buyer, to: p.name, round: 2, text: ask });
   }
   if (turn < 2) {
     job.turn = turn + 1;
@@ -297,10 +334,10 @@ async function stepTrial(job: Job) {
 
 async function stepRank(job: Job) {
   const answers = new Map(Object.entries(job.trials));
-  const { fit, perEvaluator } = await scoreTrials(answers, RANKERS.map((l) => `${l}.bindr.eth`));
+  const { fit, perEvaluator } = await scoreTrials(answers, staffOf(job).rankers);
   job.trialScores = perEvaluator;
   const roomId = BigInt(job.roomId!);
-  const expiry = (await agent("procurement").tachi.chainTime()) + 3600n;
+  const expiry = (await agent(label(staffOf(job).buyer)).tachi.chainTime()) + 3600n;
   job.offers = [];
   for (const p of job.providers) {
     const d = job.draft[p.name];
@@ -333,13 +370,13 @@ async function stepRank(job: Job) {
   const order = table.filter((t) => t.eligible).map((t) => job.admitted[t.provider].address);
   const ranking = { roomId, rankingHash: keccak256(encodeAbiParameters([{ type: "address[]" }], [order])), scoresHash: hashJson(table) };
   const sigs: Hex[] = [];
-  for (const l of RANK_SIGNERS) sigs.push(await agent(l).account.signTypedData({ domain: DOMAIN, types: TYPES, primaryType: "Ranking", message: ranking }));
+  for (const n of signersOf(job)) sigs.push(await agent(label(n)).account.signTypedData({ domain: DOMAIN, types: TYPES, primaryType: "Ranking", message: ranking }));
   job.ranking = big({ ...ranking });
   job.ranked = order;
   job.rankSigs = sigs;
   job.steps.push({
-    step: table[0]?.eligible ? `2 of 3 evaluators sign the ranking (top: ${table[0].provider} ${table[0].total})` : "No offer met the Room's rules",
-    actor: RANK_SIGNERS.map((l) => `${l}.bindr.eth`).join(", "),
+    step: table[0]?.eligible ? `${signersOf(job).length} of ${staffOf(job).rankers.length} evaluators sign the ranking (top: ${table[0].provider} ${table[0].total})` : "No offer met the Room's rules",
+    actor: signersOf(job).join(", "),
     ok: true,
   });
   job.stage = order.length ? "award" : "done";
@@ -358,7 +395,7 @@ const offerMsg = (o: Job["offers"][number]): OfferMsg => ({
 });
 
 async function stepAward(job: Job) {
-  const buyer = agent("procurement").tachi;
+  const buyer = agent(label(staffOf(job).buyer)).tachi;
   const top = job.scores[0].provider;
   const o = job.offers.find((x) => x.name === top)!;
   const ranking = { roomId: BigInt(job.ranking!.roomId), rankingHash: job.ranking!.rankingHash as Hex, scoresHash: job.ranking!.scoresHash as Hex };
@@ -368,7 +405,7 @@ async function stepAward(job: Job) {
   const s = await buyer.send(addr("Bindr"), data("award", args));
   job.result = { winner: top, price: o.price, payout: o.payout };
   const spare = job.policy.maxPrice - Number(o.price);
-  job.steps.push({ step: `Award ${top} at ${o.price}; ${spare} returned to the treasury`, actor: "procurement.bindr.eth", ok: true, tx: s.url, gas: s.gas_used });
+  job.steps.push({ step: `Award ${top} at ${o.price}; ${spare} returned to the treasury`, actor: staffOf(job).buyer, ok: true, tx: s.url, gas: s.gas_used });
   job.stage = "deliver";
 }
 
@@ -387,10 +424,10 @@ async function stepVerify(job: Job) {
   const o = job.offers.find((x) => x.name === top)!;
   const v = await evaluateDelivery(job.report!, o.terms);
   job.deliveryVerdict = v;
-  const s = await agent("delivery").tachi.send(addr("Bindr"), data("vote", [BigInt(job.roomId!), v.approve]));
+  const s = await agent(label(staffOf(job).delivery)).tachi.send(addr("Bindr"), data("vote", [BigInt(job.roomId!), v.approve]));
   job.steps.push({
     step: v.approve ? `Delivery approved; Room pays ${o.price} to ${top}` : `Delivery rejected; Room refunds ${o.price} to the treasury`,
-    actor: "delivery.bindr.eth",
+    actor: staffOf(job).delivery,
     ok: true,
     note: v.reason,
     tx: s.url,
@@ -404,7 +441,7 @@ async function stepRate(job: Job) {
   const ok = job.deliveryVerdict?.approve;
   const fit = job.scores.find((s) => s.provider === top)?.parts.fit ?? 80;
   const rating = ok ? Math.max(60, Math.round(fit)) : 30;
-  const s = await agent("delivery").tachi.send(
+  const s = await agent(label(staffOf(job).delivery)).tachi.send(
     addr("AgentRegistry"),
     encodeFunctionData({
       abi: registryAbi,
@@ -412,7 +449,7 @@ async function stepRate(job: Job) {
       args: [BigInt(job.admitted[top].agentId), rating, pad(toHex(BigInt(job.roomId!))), keccak256(stringToHex(job.report ?? ""))],
     }),
   );
-  job.steps.push({ step: `Rated ${top} ${rating}/100 in AgentRegistry`, actor: "delivery.bindr.eth", ok: true, tx: s.url, gas: s.gas_used });
+  job.steps.push({ step: `Rated ${top} ${rating}/100 in AgentRegistry`, actor: staffOf(job).delivery, ok: true, tx: s.url, gas: s.gas_used });
   job.stage = "done";
   job.finishedAt = new Date().toISOString();
 }

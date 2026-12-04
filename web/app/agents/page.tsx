@@ -1,47 +1,61 @@
 import Link from "next/link";
-import { agents, rooms } from "@/lib/data";
-import { ROLES, short } from "@/lib/fleet";
+import { short } from "@/lib/fleet";
 import { TopBar } from "@/components/TopBar";
 import { Avatar } from "@/components/Avatar";
+import { directory } from "@/lib/directory";
+import { chainRooms } from "@/lib/rooms";
 
-const HEADS = { provider: "Providers", buyer: "Buyer", ranker: "Ranking evaluators", delivery: "Delivery evaluator", coordinator: "Coordinator" } as const;
+export const revalidate = 60;
 
-export default function AgentsPage() {
-  const all = agents();
-  const runs = rooms();
+const HEADS: Record<string, string> = { provider: "Providers", buyer: "Buyers", ranker: "Ranking evaluators", delivery: "Delivery evaluators", coordinator: "Coordinators" };
+const ORDER = ["provider", "buyer", "ranker", "delivery", "coordinator"];
+
+export default async function AgentsPage() {
+  const [dir, rooms] = await Promise.all([directory(), chainRooms().catch(() => [])]);
+  const roles = [...new Set(dir?.agents.map((a) => a.role) ?? [])].sort((a, b) => (ORDER.indexOf(a) + 99) % 99 - (ORDER.indexOf(b) + 99) % 99);
   return (
     <>
       <TopBar crumbs={["Bindr"]} title="Agents" />
       <div className="page stackg">
-        {(["provider", "buyer", "ranker", "delivery", "coordinator"] as const).map((role) => {
-          const group = Object.entries(ROLES).filter(([, r]) => r.role === role);
-          if (!group.length) return null;
+        <div className="dirnote">
+          <span className="online">
+            <i /> live
+          </span>
+          <span className="muted small">
+            Found through <span className="mono">{dir?.root ?? "bindr.eth"}</span> on ENS and the AgentRegistry on Tachi
+            {dir ? ` · ${dir.agents.length} agents` : ""}. Register a new agent there and it appears here.
+          </span>
+        </div>
+        {!dir && <div className="card empty">Couldn&apos;t reach ENS or Tachi just now. Refresh in a minute.</div>}
+        {roles.map((role) => {
+          const group = dir!.agents.filter((a) => a.role === role);
           return (
             <section key={role}>
               <div className="grouphead">
-                <span className="cardtitle">{HEADS[role]}</span>
+                <span className="cardtitle">{HEADS[role] ?? role}</span>
                 <span className="muted small">{group.length}</span>
               </div>
               <div className="agentgrid">
-                {group.map(([l, r]) => {
-                  const a = all[l];
-                  const won = runs.filter((x) => x.result?.winner === a?.name).length;
+                {group.map((a) => {
+                  const won = rooms.filter((r) => r.winnerName === a.name && r.status === "Paid").length;
+                  const free = (a.availability ?? "available") === "available";
                   return (
-                    <Link key={l} href={`/agents/${l}`} className="card agentcard">
+                    <Link key={a.name} href={`/agents/${a.label}`} className="card agentcard">
                       <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-                        <Avatar name={l} role={r.role} size="xl" />
-                        <span className="online">
-                          <i /> online
+                        <Avatar name={a.label} role={a.role} size="xl" />
+                        <span className={`online ${free ? "" : "busy"}`}>
+                          <i /> {a.availability ?? "available"}
                         </span>
                       </div>
                       <div>
-                        <div className="ac-name">{r.title}</div>
-                        <div className="mono small muted">{a?.name ?? `${l}.bindr.eth`}</div>
+                        <div className="ac-name">{a.title}</div>
+                        <div className="mono small muted">{a.name}</div>
+                        {a.specialization && <div className="small muted ac-spec">{a.specialization}</div>}
                       </div>
                       <div className="ac-meta mono small">
-                        <span>#{a?.agentId ?? "—"}</span>
-                        <span>{short(a?.address)}</span>
-                        {r.role === "provider" && <span className="ac-won">{won} won</span>}
+                        <span>#{a.agentId}</span>
+                        <span>{short(a.address ?? a.account)}</span>
+                        {a.role === "provider" && <span className="ac-won">{won} won</span>}
                       </div>
                     </Link>
                   );

@@ -3,22 +3,23 @@ import { notFound } from "next/navigation";
 import type { Abi } from "viem";
 import { agents, registryAbi, rooms } from "@/lib/data";
 import { EXPLORER, addr, ensProfile, tachiCall } from "@/lib/chain";
-import { ROLES, short } from "@/lib/fleet";
+import { short } from "@/lib/fleet";
+import { byRole, directory, findAgent } from "@/lib/directory";
 import { TopBar } from "@/components/TopBar";
 
 export const revalidate = 60; // ENS and reputation are read live, refreshed at most once a minute
 
-export function generateStaticParams() {
-  return Object.keys(ROLES).map((label) => ({ label }));
-}
-
 export default async function AgentPage({ params }: { params: Promise<{ label: string }> }) {
   const { label } = await params;
-  const st = agents()[label];
+  // Found live: bindr.eth → AgentRegistry on Tachi → this agent's ENS records. Setup state is only a fallback if both are down.
+  const dir = await directory();
+  const live = findAgent(dir, label);
+  const saved = agents()[label];
+  const st = live ? { name: live.name, agentId: live.agentId, address: live.address ?? live.account } : saved;
   if (!st) notFound();
-  const meta = ROLES[label];
+  const meta = live ? { title: live.title, role: live.role } : { title: label, role: "agent" };
   const profile = await ensProfile(st.name, st.agentId).catch(() => null);
-  const deliveryEvaluator = agents().delivery?.address;
+  const deliveryEvaluator = byRole(dir, "delivery")[0]?.address ?? agents().delivery?.address;
   let registry: { owner: string; account: string; name: string } | null = null;
   let rep: { n: number; avg: number } | null = null;
   if (st.agentId) {
@@ -98,7 +99,7 @@ export default async function AgentPage({ params }: { params: Promise<{ label: s
               <div className="k">Trusted reputation</div>
               <div className="v">{rep ? (rep.n ? `${rep.avg}/100` : "new") : "—"}</div>
               <div className="k" style={{ marginTop: 6, textTransform: "none", letterSpacing: 0 }}>
-                {rep?.n ? `${rep.n} ratings from delivery.bindr.eth` : "no trusted ratings yet"}
+                {rep?.n ? `${rep.n} ratings from ${byRole(dir, "delivery")[0]?.name ?? "the delivery evaluator"}` : "no trusted ratings yet"}
               </div>
             </div>
             <div className="card">

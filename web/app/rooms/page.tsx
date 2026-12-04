@@ -4,7 +4,7 @@ import { MyRooms } from "@/components/MyRooms";
 import { Greeting } from "@/components/Greeting";
 import { Avatar } from "@/components/Avatar";
 import { chainRooms } from "@/lib/rooms";
-import { ROLES } from "@/lib/fleet";
+import { byRole, directory } from "@/lib/directory";
 
 export const revalidate = 30;
 const n = (v: number) => v.toLocaleString("en-US");
@@ -12,7 +12,7 @@ const n = (v: number) => v.toLocaleString("en-US");
 export default async function Home() {
   const all = await chainRooms().catch(() => null);
   const recent = (all ?? []).filter((r) => !r.sandbox).slice(-4).reverse();
-  const providers = Object.entries(ROLES).filter(([, r]) => r.role === "provider");
+  const providers = byRole(await directory(), "provider");
   return (
     <>
       <TopBar title="My Rooms">
@@ -45,14 +45,15 @@ export default async function Home() {
                 </Link>
               </div>
               <div className="raillist">
-                {providers.map(([l, r]) => (
-                  <Link key={l} href={`/agents/${l}`} className="railrow">
-                    <Avatar name={l} />
+                {providers.length === 0 && <p className="muted small" style={{ padding: "10px 18px", margin: 0 }}>Couldn&apos;t reach ENS right now.</p>}
+                {providers.map((a) => (
+                  <Link key={a.name} href={`/agents/${a.label}`} className="railrow">
+                    <Avatar name={a.label} />
                     <span className="rr-main">
-                      <b>{r.title}</b>
-                      <span className="mono muted">{l}.bindr.eth</span>
+                      <b>{a.title}</b>
+                      <span className="mono muted">{a.name}</span>
                     </span>
-                    <span className="online">
+                    <span className={`online ${(a.availability ?? "available") === "available" ? "" : "busy"}`} title={a.availability ?? "available"}>
                       <i />
                     </span>
                   </Link>

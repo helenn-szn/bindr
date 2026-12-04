@@ -11,15 +11,9 @@ const PRIORITIES = [
   { id: "price", label: "Lowest price", w: { fit: 25, reputation: 20, price: 45, speed: 10 } },
   { id: "speed", label: "Fastest", w: { fit: 25, reputation: 20, price: 15, speed: 40 } },
 ] as const;
-const CREW = [
-  ["insight", "Insight"],
-  ["scout", "Scout"],
-  ["oracle", "Oracle"],
-  ["nexus", "Nexus"],
-  ["atlas", "Atlas"],
-] as const;
+export type CrewMember = { label: string; name: string; title: string; availability: string | null };
 
-export function NewRoomForm() {
+export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const router = useRouter();
   const { address, connect } = useWallet();
   const [task, setTask] = useState("");
@@ -156,14 +150,15 @@ export function NewRoomForm() {
       <div className="card">
         <span className="cardtitle">Who&apos;ll compete</span>
         <div className="crewlist">
-          {CREW.map(([l, t]) => (
-            <div key={l} className="crewline">
-              <Avatar name={l} />
+          {crew.length === 0 && <p className="muted small" style={{ margin: 0 }}>Providers are found on ENS when the Room opens.</p>}
+          {crew.map((a) => (
+            <div key={a.name} className="crewline">
+              <Avatar name={a.label} />
               <span>
-                {t}
-                <span className="muted mono small"> {l}.bindr.eth</span>
+                {a.title}
+                <span className="muted mono small"> {a.name}</span>
               </span>
-              <span className="online">
+              <span className={`online ${(a.availability ?? "available") === "available" ? "" : "busy"}`} title={a.availability ?? "available"}>
                 <i />
               </span>
             </div>

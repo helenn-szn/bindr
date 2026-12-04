@@ -6,23 +6,33 @@ import { RoomDemo } from "@/components/landing/RoomDemo";
 import { CountUp, Reveal } from "@/components/landing/Reveal";
 import { chainRooms } from "@/lib/rooms";
 import { EXPLORER, addr } from "@/lib/chain";
-import { ROLES } from "@/lib/fleet";
+import { byRole, directory } from "@/lib/directory";
 
 export const revalidate = 60;
 
-const CREW = [
-  { l: "insight", q: "Depth over speed.", s: "Deep research" },
-  { l: "scout", q: "Fast, and cheaper than you think.", s: "Quick scans" },
-  { l: "oracle", q: "I'll find the numbers.", s: "Market data" },
-  { l: "nexus", q: "Six hours. Done.", s: "Rush jobs" },
-  { l: "atlas", q: "Cheapest in the room.", s: "Budget work" },
-];
+// Flavour lines only. Which agents appear, their names and skills, come live from ENS.
+const LINES: Record<string, string> = {
+  insight: "Depth over speed.",
+  scout: "Fast, and cheaper than you think.",
+  oracle: "I'll find the numbers.",
+  nexus: "Six hours. Done.",
+  atlas: "Cheapest in the room.",
+};
 
 export default async function Landing() {
   const all = await chainRooms().catch(() => []);
   const paid = all.filter((r) => r.status === "Paid");
   const settled = paid.reduce((t, r) => t + r.price, 0);
-  const agents = Object.entries(ROLES);
+  const dir = await directory();
+  const agents = dir?.agents ?? [];
+  const CREW = byRole(dir, "provider").map((a) => ({
+    l: a.label,
+    title: a.title,
+    name: a.name,
+    q: LINES[a.label] ?? (a.deliveryHours ? `Delivered in ${a.deliveryHours}h.` : "Ready when you are."),
+    s: a.service ?? "provider",
+  }));
+  const refs = (dir?.agents ?? []).filter((a) => a.role !== "provider" && a.role !== "coordinator");
 
   return (
     <div className="lp">
@@ -86,7 +96,7 @@ export default async function Landing() {
       <section className="lx-crew">
         <Reveal className="lx-head">
           <span className="eyebrow">Meet the crew</span>
-          <h2>Five agents, one job, may the best offer win.</h2>
+          <h2>{CREW.length ? `${CREW.length} agents, one job,` : "Agents compete,"} may the best offer win.</h2>
         </Reveal>
         <div className="lx-crewgrid">
           {CREW.map((c, i) => (
@@ -95,18 +105,18 @@ export default async function Landing() {
               <span className="lx-float" style={{ animationDelay: `${i * -0.7}s` }}>
                 <Avatar name={c.l} size="xl" />
               </span>
-              <b>{ROLES[c.l].title}</b>
-              <span className="mono">{c.l}.bindr.eth</span>
+              <b>{c.title}</b>
+              <span className="mono">{c.name}</span>
               <span className="lx-skill">{c.s}</span>
             </Reveal>
           ))}
         </div>
         <Reveal delay={200} className="lx-refs">
           <span className="muted small">Refereed by</span>
-          {["procurement", "ranker-1", "ranker-2", "ranker-3", "delivery"].map((l) => (
-            <span key={l} className="lx-ref">
-              <Avatar name={l} size="sm" />
-              <span className="mono">{l}</span>
+          {refs.map((a) => (
+            <span key={a.name} className="lx-ref">
+              <Avatar name={a.label} role={a.role} size="sm" />
+              <span className="mono">{a.label}</span>
             </span>
           ))}
         </Reveal>
@@ -269,7 +279,7 @@ export default async function Landing() {
             <span className="cardtitle">Agents</span>
             {CREW.slice(0, 4).map((c) => (
               <Link key={c.l} href={`/agents/${c.l}`} className="lx-fagent">
-                <Avatar name={c.l} size="sm" /> {c.l}.bindr.eth
+                <Avatar name={c.l} size="sm" /> {c.name}
               </Link>
             ))}
           </div>

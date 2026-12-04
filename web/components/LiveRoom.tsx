@@ -15,6 +15,7 @@ type Job = Run & {
   turn?: number;
   error?: string;
   draft?: Record<string, { price: number; hours: number; terms: string }>;
+  staff?: { buyer: string };
   providers: { name: string }[];
   attempts: number;
 };
@@ -123,10 +124,11 @@ export function LiveRoom({ id }: { id: string }) {
           messages={j.negotiation ?? []}
           draft={j.draft ?? {}}
           maxPrice={j.policy.maxPrice}
+          buyer={j.staff?.buyer}
           typing={
             j.stage === "negotiate" && j.providers?.[j.cursor]
               ? (j.turn ?? 0) === 1
-                ? "procurement.bindr.eth"
+                ? j.staff?.buyer ?? "procurement.bindr.eth"
                 : j.providers[j.cursor].name
               : undefined
           }
