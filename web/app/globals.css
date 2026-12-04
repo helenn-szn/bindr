@@ -1066,3 +1066,6 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
   .lv-head .rtl-label { font-size: 11px; white-space: normal; line-height: 1.25; }
   .lv-evtext { white-space: normal; }
 }
+/* My Agents: cards fill their column, so the two groups sit next to each other */
+.mygroups { max-width: 1120px; }
+.mygroups .agentgrid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
