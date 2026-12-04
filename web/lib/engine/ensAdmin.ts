@@ -23,8 +23,11 @@ import { envValue } from "./keys";
 
 /**
  * Writes to ENS on Sepolia for agents people create: a resolver they co-own, a subname under bindr.eth
- * owned by their wallet, and the agent's records. Signed by the team key that controls bindr.eth.
- * Contracts: ENSv2 on Sepolia (same as scripts/ens-setup.ts).
+ * owned by their wallet, and the agent's records.
+ *
+ * Signed by the AGENT REGISTRAR key, never the team key: on bindr.eth's subname registry it holds only
+ * ROLE_REGISTRAR (register new names; see scripts/ens-registrar.ts). It can't edit bindr.eth or any existing
+ * agent. It co-owns the resolvers it creates for new agents, together with each agent's owner.
  */
 const FACTORY: Address = "0xDa70306C98E97eCe36F997a21368e53298572991";
 const RESOLVER_IMPL: Address = "0x115eb53F0c60696633855F90b138178Fb40b2b2C";
@@ -50,11 +53,11 @@ const transport = http(process.env.SEPOLIA_RPC ?? "https://ethereum-sepolia-rpc.
 export const sepoliaPub = createPublicClient({ chain: sepolia, transport });
 
 function team() {
-  const k = envValue("ENS_ADMIN_KEY");
-  if (!k) throw new Error("Creating agents isn't configured on this deployment (ENS_ADMIN_KEY).");
+  const k = envValue("ENS_REGISTRAR_KEY");
+  if (!k) throw new Error("Creating agents isn't configured on this deployment (ENS_REGISTRAR_KEY).");
   return privateKeyToAccount((k.startsWith("0x") ? k : `0x${k}`) as Hex);
 }
-export const teamAddress = () => team().address;
+export const registrarAddress = () => team().address;
 
 function parentState(): { name: string; registry: Address } {
   const p = ensParent();

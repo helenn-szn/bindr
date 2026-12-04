@@ -114,5 +114,11 @@
       }
     ],
     "fundTx": "https://sepolia.etherscan.io/tx/0x8eb1963276d8efd40222ec5873a42129db5528263e48ba504e2ab771c68f76ca"
+  },
+  "registrar": {
+    "address": "0x80fB7dE154957e0C6EA3ADfF5D15EF5923CF5c8E",
+    "role": "ROLE_REGISTRAR (1 << 0) on the bindr.eth subname registry",
+    "grantTx": "https://sepolia.etherscan.io/tx/0x2c7576e29602d742ce682261209504bd2c8b7c3af13eb9367ab88de6c5e35369",
+    "canEditParent": false
   }
 }

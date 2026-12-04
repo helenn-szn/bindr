@@ -22,7 +22,8 @@
     "demo:setup": "tsx scripts/demo-setup.ts",
     "vercel:env": "tsx scripts/vercel-env.ts",
     "ens:evidence": "tsx scripts/ens-evidence.ts",
-    "verify": "tsx scripts/verify.ts"
+    "verify": "tsx scripts/verify.ts",
+    "ens:registrar": "tsx scripts/ens-registrar.ts"
   },
   "dependencies": {
     "@ensdomains/ensjs": "^5.4.0",
