@@ -85,6 +85,7 @@ h3 { font: 600 14px var(--sans); margin: 0 0 10px; letter-spacing: -.01em; }
 .small { font-size: 12.5px; }
 .mono { font-family: var(--mono); font-size: 12px; word-break: break-all; }
 .red { color: var(--bad) !important; }
+.green { color: var(--primary) !important; }
 
 /* ---------- pills, buttons ---------- */
 .pill { display: inline-flex; align-items: center; gap: 6px; font: 400 11px var(--mono); padding: 3px 9px; border-radius: 999px; background: var(--panel-2); color: #a6b4c6; border: 1px solid var(--line); white-space: nowrap; }
@@ -791,3 +792,10 @@ button.secondary:hover { background: var(--hover); }
 .wpick img { border-radius: 6px; }
 .wpick-ph { width: 22px; height: 22px; border-radius: 6px; background: var(--panel-2); }
 .seg[hidden] { display: none; }
+
+/* Proof on Bitcoin + watchtower */
+.proofcard .proofhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.prooftoggle { margin-top: 10px; background: none; border: 1px solid var(--line); color: var(--blue); border-radius: 8px; padding: 5px 10px; cursor: pointer; font: inherit; }
+.prooftoggle:hover { border-color: var(--blue); }
+.proofraw { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); display: grid; gap: 6px; word-break: break-all; line-height: 1.5; }
+.proofraw .muted { margin-right: 6px; }

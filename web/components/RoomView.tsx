@@ -4,6 +4,7 @@ import { label, short } from "@/lib/fleet";
 import { Tabs } from "./Tabs";
 import { AgentName, Avatar } from "./Avatar";
 import { MoneyLine } from "./Progress";
+import { ProofCard, WatchtowerCard } from "./ProofCard";
 
 const EXPLORER = "https://signet.tachibtcscan.com";
 const n = (v: number | string) => Number(v).toLocaleString("en-US");
@@ -41,6 +42,7 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
   const winner = run.result?.winner;
   const ranked = run.scores.filter((s) => s.eligible);
   const w = run.policy.weights;
+  const settlement = run.steps.find((s) => /Room pays|Room refunds/.test(s.step) && s.tx);
 
   const overview = (
     <div className="stackg">
@@ -125,6 +127,8 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
             <span className={blocked.length ? "red" : ""}>{blocked.length}</span>
           </Kv>
         </div>
+        <ProofCard txUrl={settlement?.tx} label={status === "Refunded" ? "Refund" : "Payout"} />
+        <WatchtowerCard />
         <div className="card">
           <Kv k="Policy">{run.policy.template}</Kv>
           <Kv k="Budget">

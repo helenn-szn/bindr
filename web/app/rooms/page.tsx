@@ -1,3 +1,4 @@
+import { WatchtowerCard } from "@/components/ProofCard";
 import Link from "next/link";
 import { TopBar } from "@/components/TopBar";
 import { MyRooms } from "@/components/MyRooms";
@@ -85,6 +86,7 @@ export default async function Home() {
                 </div>
               )}
             </section>
+            <WatchtowerCard />
           </aside>
         </div>
       </div>
