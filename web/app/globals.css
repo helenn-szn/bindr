@@ -1194,3 +1194,16 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
 .money-sym { position: absolute; left: 13px; color: #f7931a; font-weight: 700; pointer-events: none; }
 .money-unit { position: absolute; right: 12px; font: 500 12px var(--mono); color: #64748b; pointer-events: none; }
 .money-alt { display: block; margin-top: 5px; font: 400 11.5px var(--mono); color: var(--muted); }
+.colorrow { align-items: center; }
+.colorchip .colorcode { width: 76px; padding: 4px 2px; border: 0; background: none; color: var(--text); font-size: 12.5px; box-shadow: none; }
+.colorchip .colorcode:focus { outline: none; }
+.colorchip:focus-within { border-color: var(--primary); }
+.colorchip.bad { border-color: var(--bad); }
+.codeadd { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border: 1px solid var(--line-2); border-radius: 99px; background: var(--panel-2); margin: 0; }
+.codeadd:focus-within { border-color: var(--primary); }
+.codeadd.bad { border-color: var(--bad); }
+.codeadd-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px dashed var(--line-2); flex: none; }
+.codeadd input { width: 84px; padding: 4px 0; border: 0; background: none; color: var(--text); font-size: 12.5px; box-shadow: none; }
+.codeadd input:focus { outline: none; }
+.codeadd button { padding: 5px 12px; border: 0; border-radius: 99px; background: var(--primary-dim); color: var(--primary); font: 500 12px var(--sans); cursor: pointer; }
+.codeadd button:disabled { opacity: .4; cursor: default; }
