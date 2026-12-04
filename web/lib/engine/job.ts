@@ -20,8 +20,10 @@ import { explain } from "../rules";
 import { agent, agentKeys, canSign, unseal } from "./keys";
 import { STYLES, type Style } from "./onboard";
 import { ens } from "../chain";
+import { PAYMENT_PREFERENCE, SEPOLIA_ID, TACHI_ID, getEnsData, ownedAccounts, parse7930List } from "../ensips";
 import { normalize } from "viem/ens";
-import { byRole, directory } from "../directory";
+import { ROOT, byRole, directory } from "../directory";
+import type { Rulebook } from "../rulebook";
 import { DOMAIN, TYPES, type AdmissionMsg, type OfferMsg } from "./eip712";
 import { checks as admissionChecks, discover, profileJson, type Profile } from "./coordinator";
 import { DEFAULT_POLICY, canonical, hashJson, rank, type Policy, type Scored } from "./policy";
@@ -71,10 +73,6 @@ async function buyerProfile(job: Job): Promise<BuyerProfile> {
   const style = styleOf(await ensText(name, "bindr.private"));
   return { name, context: a.context ?? "", style };
 }
-const ownerOf = (p: { records: Record<string, string> }) => {
-  const o = p.records["bindr.owner"];
-  return o && isAddress(o) ? o : undefined;
-};
 const ensText = (name: string, key: string) => ens.getEnsText({ name: normalize(name), key }).catch(() => null);
 /** Decrypts an owner's private style from ENS (bindr.private). Only this server can read it. */
 function styleOf(sealed?: string | null) {
@@ -184,20 +182,34 @@ export function ready(): string | null {
   return null;
 }
 
-export function createJob(input: NewRoom): Job {
+export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
   const minPrice = Math.max(1_000, Math.min(1_000_000, Math.round(input.minPrice)));
   const maxPrice = Math.max(minPrice + 1_000, Math.min(1_000_000, Math.round(input.maxPrice)));
   const prio = PRIORITIES[input.priority] ?? PRIORITIES.balanced;
+  // The rules come from the rulebook published on bindr.eth when it can be read; the built-in default otherwise.
+  const fromEns = rules
+    ? {
+        service: rules.service,
+        evaluationHours: rules.evaluationHours,
+        negotiationMinutes: rules.negotiationMinutes,
+        neutralReputation: rules.neutralReputation,
+        minReputation: rules.minReputation,
+        topN: rules.topN,
+        rankQuorum: rules.rankQuorum,
+        deliveryQuorum: rules.deliveryQuorum,
+      }
+    : {};
   const policy: Policy = {
     ...DEFAULT_POLICY,
-    template: `custom/${input.priority}`,
+    ...fromEns,
+    template: rules ? `${rules.id}@${rules.version} (${rules.key} on ${ROOT}) · ${input.priority}` : `built-in default · ${input.priority}`,
     dao: "Bindr user",
     vote: "created on bindr dashboard",
     task: input.task.trim().slice(0, 400) || DEFAULT_POLICY.task,
     minPrice,
     maxPrice,
     maxDeliveryHours: Math.max(1, Math.min(72, Math.round(input.maxDeliveryHours))),
-    weights: prio.weights,
+    weights: rules?.priorities[input.priority] ?? prio.weights,
   };
   return {
     v: 1,
@@ -242,6 +254,7 @@ async function stepOpen(job: Job) {
       actor: job.staff.coordinator,
       ok: true,
     });
+    job.steps.push({ step: `Rules: ${p.template}`, actor: job.staff.coordinator, ok: true });
   }
   const max = BigInt(p.maxPrice);
   if ((await treasury.sats()) < 3_000n) throw new Error("The demo treasury is out of gas. Try again later.");
@@ -288,15 +301,43 @@ async function stepAdmit(job: Job) {
   const coord = agent(label(staffOf(job).coordinator));
   if (job.providers.length === 0 && job.cursor === 0) {
     const found = await discover(null, [agent(label(staffOf(job).delivery)).tachi.address], job.policy);
-    const keep: (Profile & { ok: boolean })[] = [];
+    const keep: (Profile & { ok: boolean; owner?: string })[] = [];
+    const escrow = addr("EscrowToken").toLowerCase();
     for (const f of found) {
-      const owner = ownerOf(f.profile);
+      const name = f.profile.name;
+      // ENSIP-28: accounts the name lists, each with its own signed consent.
+      const [keys, owners, prefRaw] = await Promise.all([
+        ownedAccounts(ens as never, name, TACHI_ID),
+        ownedAccounts(ens as never, name, SEPOLIA_ID),
+        getEnsData(ens as never, name, PAYMENT_PREFERENCE),
+      ]);
+      const claimed = f.profile.records["bindr.owner"]?.toLowerCase();
+      const owner = claimed ? owners.find((o) => o.verified && o.account.toLowerCase() === claimed)?.account : undefined;
+      const acct = f.profile.registryAccount.toLowerCase();
+      const keyListing = keys.find((k) => k.account.toLowerCase() === acct);
+      // ENSIP-31: if the seller publishes payment preferences, this Room's escrow asset on Tachi must be one of them.
+      const prefs = parse7930List(prefRaw);
       const refund = (job.owner ?? agent("treasury").tachi.address).toLowerCase();
       const extra = [
         {
           rule: "Bindr can run this agent (its Tachi key is the one in the registry)",
           pass: canSign(label(f.profile.name), [f.profile.registryAccount, f.profile.registryOwner]),
           detail: f.profile.registryAccount,
+        },
+        {
+          rule: "ENSIP-28: the agent's Tachi key is listed on its name and signed its consent",
+          pass: keys.length === 0 || !!keyListing?.verified,
+          detail: keys.length === 0 ? "no account listing published" : keyListing ? keyListing.reason : "registry key not listed",
+        },
+        {
+          rule: "ENSIP-28: a claimed owner wallet signed its consent",
+          pass: !claimed || !!owner,
+          detail: claimed ? (owner ? `owner ${owner} (verified)` : `claimed owner ${claimed} has no valid consent`) : "Bindr house agent",
+        },
+        {
+          rule: "ENSIP-31: the seller accepts this Room's payment asset",
+          pass: prefs !== null && (prefs.length === 0 || prefs.some((x) => x.chainId === TACHI_ID && x.address?.toLowerCase() === escrow)),
+          detail: prefs === null ? "payment-preference record is malformed" : prefs.length === 0 ? "no preference published (accepts any)" : "escrow asset on Tachi is listed",
         },
         {
           rule: "The seller isn't owned by whoever opened this Room",
@@ -307,7 +348,7 @@ async function stepAdmit(job: Job) {
       const all = [...f.checks, ...extra];
       const ok = all.every((c) => c.pass);
       job.admissions.push({ name: f.profile.name, admitted: ok, checks: all });
-      if (ok) keep.push({ ...f.profile, ok });
+      if (ok) keep.push({ ...f.profile, ok, owner });
       else job.steps.push({ step: `Reject ${f.profile.name}`, actor: staffOf(job).coordinator, ok: false, rules: all.filter((c) => !c.pass).map((c) => c.rule) });
     }
     job.providers = keep.map((p) => ({
@@ -315,19 +356,19 @@ async function stepAdmit(job: Job) {
       context: p.records["agent-context"] ?? "",
       specialization: p.records["bindr.specialization"] ?? "",
       deliveryHours: Number(p.records["bindr.delivery-hours"] ?? job.policy.maxDeliveryHours),
-      owner: ownerOf(p),
-      style: ownerOf(p) ? styleOf(p.records["bindr.private"]) : undefined,
+      owner: p.owner,
+      style: p.owner ? styleOf(p.records["bindr.private"]) : undefined,
     }));
     (job as Job & { _profiles?: unknown })._profiles = keep.map((p) => big({ ...p }));
     if (!job.providers.length) throw new Error("No provider passed the ENS checks");
     return; // admissions are sent one per step
   }
-  const profiles = (job as Job & { _profiles?: (Profile & { ok: boolean })[] })._profiles!;
+  const profiles = (job as Job & { _profiles?: (Profile & { ok: boolean; owner?: string })[] })._profiles!;
   const p = profiles[job.cursor];
   const msg: AdmissionMsg = {
     roomId: BigInt(job.roomId!),
     provider: p.address as Address,
-    payout: (ownerOf(p) ?? p.address) as Address, // a person's agent is paid straight to its owner's wallet
+    payout: (p.owner ?? p.address) as Address, // a person's agent is paid straight to its verified owner's wallet
     agentId: BigInt(p.agentId),
     ethBlock: BigInt(p.ethBlock),
     recordsHash: p.recordsHash,
@@ -335,7 +376,7 @@ async function stepAdmit(job: Job) {
   };
   const sig = await coord.account.signTypedData({ domain: DOMAIN, types: TYPES, primaryType: "Admission", message: msg });
   const s = await coord.tachi.send(addr("Bindr"), data("admit", [msg, sig]));
-  job.admitted[p.name] = { address: p.address as Address, payout: msg.payout, owner: ownerOf(p), agentId: String(p.agentId), reputation: p.reputation };
+  job.admitted[p.name] = { address: p.address as Address, payout: msg.payout, owner: p.owner, agentId: String(p.agentId), reputation: p.reputation };
   const entry = job.admissions.find((a) => a.name === p.name);
   if (entry) entry.attestation = big({ ...msg });
   job.steps.push({ step: `Admit ${p.name} (verified through ENS)`, actor: staffOf(job).coordinator, ok: true, tx: s.url, gas: s.gas_used });

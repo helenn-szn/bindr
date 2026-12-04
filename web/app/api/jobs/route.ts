@@ -2,6 +2,7 @@ import { createJob, ready, sign, type NewRoom } from "@/lib/engine/job";
 import { getAddress, isAddress, verifyMessage, type Hex } from "viem";
 import { agentKeys } from "@/lib/engine/keys";
 import { directory } from "@/lib/directory";
+import { rulebook } from "@/lib/rulebook";
 import { roomMessage } from "@/lib/messages";
 
 const created: number[] = [];
@@ -50,6 +51,7 @@ async function handle(req: Request) {
   mine.push(now);
   byIp.set(ip, mine);
 
+  const rules = await rulebook("market-research");
   const job = createJob({
     task: String(body.task),
     minPrice: min,
@@ -58,6 +60,6 @@ async function handle(req: Request) {
     priority: (body.priority ?? "balanced") as NewRoom["priority"],
     owner: typeof body.owner === "string" ? body.owner : undefined,
     buyer: typeof body.buyer === "string" ? body.buyer : undefined,
-  });
+  }, rules);
   return Response.json({ job, mac: sign(job) });
 }

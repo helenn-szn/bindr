@@ -5,6 +5,8 @@ import { agents, registryAbi, rooms } from "@/lib/data";
 import { EXPLORER, addr, ensProfile, tachiCall } from "@/lib/chain";
 import { short } from "@/lib/fleet";
 import { byRole, directory, findAgent } from "@/lib/directory";
+import { PAYMENT_PREFERENCE, SEPOLIA_ID, TACHI_ID, getEnsData, ownedAccounts, parse7930List } from "@/lib/ensips";
+import { ens } from "@/lib/chain";
 import { TopBar } from "@/components/TopBar";
 
 export const revalidate = 60; // ENS and reputation are read live, refreshed at most once a minute
@@ -34,6 +36,14 @@ export default async function AgentPage({ params }: { params: Promise<{ label: s
       /* Tachi unreachable: show ENS only */
     }
   }
+  const [acctTachi, acctSepolia, prefRaw] = await Promise.all([
+    ownedAccounts(ens as never, st.name, TACHI_ID).catch(() => []),
+    ownedAccounts(ens as never, st.name, SEPOLIA_ID).catch(() => []),
+    getEnsData(ens as never, st.name, PAYMENT_PREFERENCE).catch(() => null),
+  ]);
+  const prefs = parse7930List(prefRaw);
+  const escrow = addr("EscrowToken").toLowerCase();
+  const accounts = [...acctTachi, ...acctSepolia];
   const same = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
   const history = rooms().filter((r) => r.admissions.some((a) => a.name === st.name) || r.result?.winner === st.name);
 
@@ -69,6 +79,72 @@ export default async function AgentPage({ params }: { params: Promise<{ label: s
                   <span className="v">{short(registry?.owner)}</span>
                 </div>
                 <p className="mono muted" style={{ margin: "10px 0 0" }}>{profile?.registryKey}</p>
+              </div>
+            </section>
+
+            <section>
+              <div className="card flush">
+                <div className="cardhead">
+                  Owned accounts <span className="pill">ENSIP-28</span>
+                </div>
+                <table>
+                  <tbody>
+                    {accounts.length === 0 && (
+                      <tr>
+                        <td className="muted">No account listing published yet.</td>
+                      </tr>
+                    )}
+                    {accounts.map((a) => (
+                      <tr key={`${a.chainId}-${a.account}`}>
+                        <td className="mono" style={{ whiteSpace: "nowrap", width: 1 }}>
+                          {a.chainId === TACHI_ID ? "Tachi" : "Sepolia"} <span className="muted">({a.chainId})</span>
+                        </td>
+                        <td className="mono">{short(a.account)}</td>
+                        <td>{a.chainId === TACHI_ID ? "agent key" : "owner wallet"}</td>
+                        <td className="r">
+                          <span className={`pill ${a.verified ? "ok" : "bad"}`}>{a.verified ? "consent ✓" : a.reason}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="foot">
+                  Each account signed an EIP-712 consent to be listed on {st.name}. Verified live.{" "}
+                  <a href="https://docs.ens.domains/ensip/28" target="_blank" rel="noreferrer">
+                    ENSIP-28 ↗
+                  </a>
+                </div>
+              </div>
+            </section>
+
+            <section>
+              <div className="card flush">
+                <div className="cardhead">
+                  Payment preference <span className="pill">ENSIP-31</span>
+                </div>
+                <table>
+                  <tbody>
+                    {prefs === null && (
+                      <tr>
+                        <td className="red">Malformed record</td>
+                      </tr>
+                    )}
+                    {prefs?.length === 0 && (
+                      <tr>
+                        <td className="muted">No preference published (accepts any asset).</td>
+                      </tr>
+                    )}
+                    {prefs?.map((x, i) => (
+                      <tr key={i}>
+                        <td className="mono" style={{ whiteSpace: "nowrap", width: 1 }}>
+                          {x.chainId === TACHI_ID ? "Tachi" : `chain ${x.chainId}`}
+                        </td>
+                        <td className="mono">{x.address ? short(x.address) : "native asset"}</td>
+                        <td className="r">{x.address?.toLowerCase() === escrow ? <span className="pill ok">Bindr Room escrow</span> : null}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </section>
 

@@ -40,6 +40,7 @@ const factoryAbi = parseAbi([
 const resolverAbi = parseAbi([
   "function initialize((address account, uint256 roleBitmap)[] grants, bytes[] calls)",
   "function setText(bytes name, string key, string value)",
+  "function setData(bytes name, string key, bytes value)",
   "function setAddress(bytes name, uint256 coinType, bytes addressBytes)",
   "function grantSetterRoles(bytes setter, address account) returns (bool)",
 ]);
@@ -113,6 +114,8 @@ export async function registerSubname(label: string, owner: Address, resolver: A
 
 export const setAddress = (resolver: Address, name: string, a: Address) => write(resolver, resolverAbi, "setAddress", [dns(name), 60n, a]);
 export const setText = (resolver: Address, name: string, key: string, value: string) => write(resolver, resolverAbi, "setText", [dns(name), key, value]);
+/** ENSIP-24 data record (used for ENSIP-28 account listings and ENSIP-31 payment preferences). */
+export const setData = (resolver: Address, name: string, key: string, value: Hex) => write(resolver, resolverAbi, "setData", [dns(name), key, value]);
 
 /** Lets the agent's own key edit its availability and context, like Bindr's agents. */
 export async function grantAgentKeys(resolver: Address, agentAddress: Address) {

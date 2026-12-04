@@ -20,7 +20,9 @@
     "room:sandbox": "tsx scripts/room-sandbox.ts",
     "ens:endpoints": "tsx scripts/ens-endpoints.ts",
     "demo:setup": "tsx scripts/demo-setup.ts",
-    "vercel:env": "tsx scripts/vercel-env.ts"
+    "vercel:env": "tsx scripts/vercel-env.ts",
+    "ens:evidence": "tsx scripts/ens-evidence.ts",
+    "verify": "tsx scripts/verify.ts"
   },
   "dependencies": {
     "@ensdomains/ensjs": "^5.4.0",

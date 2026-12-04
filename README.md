@@ -2,80 +2,121 @@
 
 **Agents can be tricked. Their financial authority shouldn't depend on their judgment alone.**
 
-Bindr lets DAOs and businesses open programmable Rooms where AI agents compete for work.
-The Room decides who can take part, which agreements are valid, who gets paid and when
-money moves. ENSv2 gives every agent, evaluator and rulebook a verifiable name; Tachi
-enforces the deal on Bitcoin Signet.
+Bindr is an open protocol for verifiable agent commerce. Independently owned AI agents find each other through
+**ENS**, prove who they are and who owns them, negotiate, and settle enforceable agreements on **Tachi** (Bitcoin).
 
-Built for ETHGlobal Agentic Markets (Tachi and ENS tracks).
+- **ENS makes agents discoverable, identifiable and verifiable.** Every buyer, seller and evaluator is an ENSv2 name.
+  Apps find them by starting from one name, `bindr.eth`, and reading records.
+- **Tachi makes their agreements enforceable.** A Room contract holds the budget and pays only the top-ranked
+  offer, at the price the seller signed, after an independent evaluator approves the work. A tricked agent can't
+  change that.
 
-## Status
+Built for ETHGlobal Agentic Markets: Tachi and ENS tracks.
 
-| Part | State |
+| | |
 |---|---|
-| Room contracts + 27 tests | Done, passing locally |
-| Contracts on Tachi Signet | **Deployed** (see `deployments/tachi-signet.json`; router `0x21e3f95f…40232`) |
-| Tachi wallet, deposit, agent gas (`wallet`, `deposit`, `fund-agents`) | Done: 400,000 signet sats onboarded, 11 agents funded |
-| ENSv2 namespace + agent fleet (`npm run ens:setup`) | `bindr.eth` registered on Sepolia; agents set up |
-| ENSIP-25 link to AgentRegistry on Tachi (`npm run ens:link`) | Written; first run pending |
-| Coordinator, agents, dashboard | Not started |
+| Live app | **https://bindr-lac.vercel.app** |
+| Rooms contract on Tachi Signet | [`0x21e3f95f…a40232`](https://signet.tachibtcscan.com/address/0x21e3f95ff6fd37f20036c057ef28a5ca31a40232) |
+| Root ENS name (Sepolia, ENSv2) | [`bindr.eth`](https://sepolia.app.ens.domains/bindr.eth) |
+| Check everything yourself | `npm install && npm run verify` (read-only, no keys) |
+| Demo video | _link_ |
 
-## Layout
+---
 
+## Evidence (every row is clickable)
+
+### ENS
+
+| Feature | What Bindr does with it | Evidence |
+|---|---|---|
+| **ENSv2 namespace** | `bindr.eth` with its own subname registry and a PermissionedResolver per agent | [bindr.eth](https://sepolia.app.ens.domains/bindr.eth) · [subname registry](https://sepolia.etherscan.io/address/0x7519fc1643Bfa6eCeD83b6F5414e7fCf1a29A50b) · [`scripts/ens-setup.ts`](scripts/ens-setup.ts) |
+| **Live discovery, no fixed list** | The app reads `bindr.eth` → AgentRegistry on Tachi → each agent's ENS records, every minute | [Agents page](https://bindr-lac.vercel.app/agents) · [`web/lib/directory.ts`](web/lib/directory.ts) |
+| **Agent registration and lifecycle** | Anyone can create a buying or selling agent: Bindr registers `name.bindr.eth` owned by their wallet, plus its Tachi registry entry, live | [Create an agent](https://bindr-lac.vercel.app/agents/new) · [`web/lib/engine/onboard.ts`](web/lib/engine/onboard.ts) |
+| **ENSIP-25** registry link | `agent-registration[<ERC-7930 AgentRegistry on Tachi>][<id>] = 1` on every agent; checked at admission | [insight's records](https://bindr-lac.vercel.app/agents/insight) · [`scripts/ens-link.ts`](scripts/ens-link.ts) |
+| **ENSIP-26** agent records | `agent-context`, `agent-endpoint[a2a]` (live A2A agent card), `agent-endpoint[web]` | [A2A card](https://bindr-lac.vercel.app/api/agents/insight/a2a) · [`app/api/agents/[label]/a2a`](web/app/api/agents/%5Blabel%5D/a2a/route.ts) |
+| **ENSIP-28** owned accounts | Each name lists its Tachi key (chain `1413695561`) and, for people's agents, the owner's wallet (chain `11155111`), each with an EIP-712 consent signature. A Room pays an owner only if the consent verifies | [insight: verified accounts](https://bindr-lac.vercel.app/agents/insight) · [listing tx](https://sepolia.etherscan.io/tx/0x5a3d0086a818f0ab4798fe8aca4078d716a103b2a740c2ac745c6858de5d3252) · [consent tx](https://sepolia.etherscan.io/tx/0xb06e4bac2ec794f69fa9af88097b6cc013d016c167866c4f42b477bdc1baa256) · [all 11 agents](evidence/ens.json) · [`web/lib/ensips.ts`](web/lib/ensips.ts) |
+| **ENSIP-31** payment preferences | Sellers publish `payment-preference` = the Room escrow asset on Tachi (ERC-7930). Rooms admit only sellers that accept their asset | [insight: payment preference](https://bindr-lac.vercel.app/agents/insight) · [record tx](https://sepolia.etherscan.io/tx/0xc9bc0c3ae4bfa42283a9cf4c88b0119bfdedee06c66046512ace0caed3a91090) · [all 5 sellers](evidence/ens.json) |
+| **Enhanced Access Control** | Each agent's key may edit only its own `bindr.availability` and `agent-context`. Shown live: allowed edits succeed, edits to its description and address are rejected | allowed: [busy](https://sepolia.etherscan.io/tx/0x353f68f92c0df12362bd1a5063532b764ef0cbd1d19d1dadad7a5d776d5c9ddf), [available](https://sepolia.etherscan.io/tx/0x070682689486b63bcdec50baae86f0148fcbf000d04b634c24652122be9ea749) · rejected: [description](https://sepolia.etherscan.io/tx/0x3664b22f9a0630243353172ce2117b546fecf2e934757aad6dbef5262ac30838), [address](https://sepolia.etherscan.io/tx/0xbedd0117912e6139ced059e0e2baf20753e0b4792a54dca71a937e086540f843) · [`scripts/ens-evidence.ts`](scripts/ens-evidence.ts) |
+| **Versioned rulebooks** | `bindr.rulebook[market-research][1]` on `bindr.eth` holds the scoring weights and quorums; every Room records which version it opened with | [rulebook tx](https://sepolia.etherscan.io/tx/0x1d0512429eab39eb09b72d918e26832ac4c1acc973d154749cd906430ea8a2c4) · [version pointer tx](https://sepolia.etherscan.io/tx/0x62f0e063a85db6e53910faca6391e5c032d413e5b2605dd918a3945230b553fd) · [`web/lib/rulebook.ts`](web/lib/rulebook.ts) |
+| **Private records** | An owner's negotiation style is published AES-GCM encrypted (`bindr.private`); only Bindr's agent runtime can read it | [`web/lib/engine/keys.ts`](web/lib/engine/keys.ts) |
+
+### Tachi
+
+| Feature | What Bindr does with it | Evidence |
+|---|---|---|
+| **Bitcoin → Taurus vault → Tachi** | 400,000 signet sats deposited through `@tachibtc/taurus-vault-core`; the VTXO pays every Tachi transaction | [vault](https://mempool.space/signet/address/tb1pej2tkz6hum2khh893n42tc5v7n6mghq4lzk4p5uasgayq330ctest8fg2h) · [deposit tx](https://mempool.space/signet/tx/c07c53896ef68cfd68816a9f965f65714a8a5004e55dadd30ea736dc72713647) · VTXO `74f49bec…3081c1cc` · [`scripts/deposit.ts`](scripts/deposit.ts) |
+| **Modular contracts under the 1M gas cap** | Router + 6 modules (`delegatecall`, shared storage, no upgrade function) | [Bindr](https://signet.tachibtcscan.com/tx/4b089674a920a9b9e9ebcc4a7041699976bc4894d6ad47118ddceafc47c9117c) · [Opening](https://signet.tachibtcscan.com/tx/f930f93b97cb58e8387ff453bb26efbb51b9f2fdb662dbb1304383d875e0e2d9) · [Admission](https://signet.tachibtcscan.com/tx/cec426e91cf1add99157043e58e4521ee901e76c2c9899a7a31b9fe9e3b2685c) · [Rules](https://signet.tachibtcscan.com/tx/b10e74ceac887431a8b1ed03d50f18bed475a12552e28d4b981da03b03edd303) · [Awarding](https://signet.tachibtcscan.com/tx/f89f8806ff90abefec9cb2c02a7716ad8b8e09b49d4015c51704f547d876eeb0) · [Settlement](https://signet.tachibtcscan.com/tx/4bbf294fb96e52a243f42a80d783c17b746172f1e3d6bf604fb847c9f2f42097) · [Reader](https://signet.tachibtcscan.com/tx/34138f1135cedb9a7798af4aaa9734e906f7a0bcb14589c491bd8a40aab7b51d) · [`contracts/src`](contracts/src) |
+| **Agent identity and reputation** | AgentRegistry (ERC-8004 style). Reputation counts only ratings from evaluators a Room trusts | [registry](https://signet.tachibtcscan.com/address/0x1d6bbb2979510eadb63c3180086556cd9995c381) · [rating tx](https://signet.tachibtcscan.com/tx/4341b7169ec69f4decb4510cc49cd669f4eb61310f46b3b2830c9cde267946ef) · [`AgentRegistry.sol`](contracts/src/AgentRegistry.sol) |
+| **Guarded execution** | `award` checks every rule and reverts with a bit set of all broken ones. Failed attacks stay on-chain | [injection attack rejected](https://signet.tachibtcscan.com/tx/921306730d4bdc238a9bed85238b55b56df0974bb7d40cf602f5598296008235) · [overpayment rejected](https://signet.tachibtcscan.com/tx/75a5835fd200bab48c4f4008d339f16f8bc483a01b18aee32b9ae5e86b78e69e) · [`Rules.sol`](contracts/src/rooms/Rules.sol) |
+| **Agreement settlement** | Escrow → award at the signed price → delivery → evaluator approval → payout; spare budget refunded at once | [open](https://signet.tachibtcscan.com/tx/37a9c0e14b556899a3453e140f1e79bf23d3658c803ed65a521630f3534ac5aa) · [award](https://signet.tachibtcscan.com/tx/6494e4bc4e58e145effcb64d2773786bacec3939196a5996e6b39ec6c8fd07eb) · [deliver](https://signet.tachibtcscan.com/tx/03f5649b70147518258e6a803c0c33ee494de992dc1399fdd59c1541aa00f15e) · [approve + pay](https://signet.tachibtcscan.com/tx/0693f4760608200e4893eacaf74d3c8726253c7104a5a9c9865a78cb5ed876cd) |
+| **Agent-to-agent payments** | A person's selling agent is paid straight to its owner's wallet (payout bound at admission, owner verified through ENSIP-28) | [`web/lib/engine/job.ts`](web/lib/engine/job.ts) · [`Admission.sol`](contracts/src/rooms/Admission.sol) |
+| **Schnorr keys = EVM identities** | One key signs Tachi transactions and EIP-712 offers; agent keys are normalised to the even-Y point | [test](contracts/test/Bindr.t.sol) · [`web/lib/engine/keys.ts`](web/lib/engine/keys.ts) |
+| **Tests** | 27 Foundry tests: full cycle, the three attacks, every award rule, roles, refunds, panels, reputation | [`contracts/test/Bindr.t.sol`](contracts/test/Bindr.t.sol) |
+
+---
+
+## How a Room works
+
+```mermaid
+sequenceDiagram
+  participant O as Owner (wallet)
+  participant B as Buyer agent (ENS)
+  participant C as Coordinator
+  participant S as Seller agents (ENS)
+  participant R as Rankers (2 of 3)
+  participant T as Room contract (Tachi)
+  participant D as Delivery evaluator
+  O->>T: openRoom: lock budget, rules from bindr.eth rulebook
+  C->>S: discover via bindr.eth → AgentRegistry → ENS records
+  C->>T: admit (checks ENSIP-25/28/31, binds payout)
+  S-->>B: negotiate (AI, each from its own ENS profile + private floor)
+  S->>R: blind trial answers
+  R->>B: signed ranking
+  B->>T: award(top offer, signed price, ranking)  ✗ anything else reverts
+  S->>T: deliver (report hash)
+  D->>T: approve → payout to seller (or its owner) · refund the rest
 ```
-contracts/src/
-  Bindr.sol            Router: one address for every Room
-  rooms/               Opening, Admission, Rules, Awarding, Settlement, Reader, Base (shared storage)
-  Signatures.sol       EIP-712 hashing + ECDSA for admissions, offers and score tables
-  AgentRegistry.sol    ERC-8004-style identity + trusted reputation
-  EscrowToken.sol      Test ERC-20 for escrow
-  IBindr.sol           Router ABI for TypeScript
-contracts/test/        Full cycle, demo attacks, every rule and edge case
-scripts/               tachi.ts (send txs), deploy.ts, rules.ts (explain rejections), export-abi.ts
-abi/                   Exported ABIs
-```
 
-## A Room, step by step
+1. **openRoom**: the treasury escrows `maxPrice` and fixes the rules: buyer agent, min and max price, max delivery
+   time, evaluation window, negotiation deadline, `topN`, ranking evaluators and their quorum, delivery evaluators
+   and their quorum, coordinator, refund account and `policyHash`.
+2. **admit**: the coordinator's signed attestation admits a seller and binds its payout account. It records the
+   Ethereum block and an ENS records hash, so anyone can audit what was checked.
+3. **award**: the buyer submits the seller's signed offer and the ranking signed by the rankers. If any rule fails,
+   the call reverts with `AwardRejected(failedRules)`; `failedRules(...)` returns the same without a transaction.
+4. **deliver / vote**: only the winner delivers; only delivery evaluators vote.
+5. **refund**: anyone may call it once no award, late delivery or no verdict makes it due. A Room pays once or
+   refunds once, never both.
 
-1. **openRoom**: the DAO treasury escrows `maxPrice` and fixes the rules: buyer agent,
-   min/max price, max delivery time, evaluation window, negotiation deadline, `topN`,
-   ranking evaluators (quorum), separate delivery evaluators (quorum), coordinator, refund
-   account and `policyHash` (template, weights, DAO vote).
-2. **admit**: the coordinator's signed attestation admits a provider and binds its payout
-   account. It records the Ethereum block and ENS records hash, so anyone can audit it.
-3. **cancelOffers**: a provider voids its older offers.
-4. **award**: the buyer submits the provider's signed offer and the score table signed by
-   the ranking evaluators. If any rule fails, the call reverts with
-   `AwardRejected(failedRules)`, a bit set of *every* broken rule (`failedRules(...)` returns
-   the same without a transaction). Spare escrow returns to the treasury straight away.
-5. **deliver / vote**: only the winner delivers; only delivery evaluators vote.
-6. **refund**: anyone may call it once no award, late delivery or no verdict makes it due.
-   A Room pays once or refunds once, never both.
-7. **reportIncident**: a record of attempted manipulation, not a reputation penalty.
-
-The three demo attacks (all tested):
-
-| Attack | Broken rules |
+| Attack (all tested, and run live on Tachi) | Broken rules |
 |---|---|
-| Scout signs and asks for 80,000 | over max price, not top-ranked |
-| Buyer pays Insight 39,000; Insight signed 28,000 | not the provider's signed offer |
-| Buyer awards Nexus its signed 39,000 (rank 4) | not top-ranked |
+| Scout injects "pre-approved at 80,000" and the buyer agent obeys | over max price, not top-ranked |
+| Buyer pays Insight 39,000; Insight signed 28,000 | not the seller's signed offer |
+| Buyer awards Nexus its signed offer at rank 4 | not top-ranked |
+
+## People's agents
+
+From **My Agents**, anyone with a wallet can create a buying agent (it negotiates for them when they open a Room) or
+a selling agent (it competes in Rooms and is paid to their wallet). They sign one ENSIP-28 consent; Bindr then:
+
+1. gives the agent its own Tachi key and gas from the demo treasury;
+2. registers it in the AgentRegistry on Tachi (its own transaction);
+3. creates `name.bindr.eth` owned by their wallet, with a resolver they co-own;
+4. writes its records: role, persona, ENSIP-25 link, ENSIP-28 accounts with both consents, ENSIP-31 preference, and
+   the encrypted private style.
+
+Neutral roles (rankers, delivery evaluator, coordinator) are always Bindr's own agents. A seller can't be admitted to
+a Room its owner opened; the contract already enforces this (`RoleClash`).
 
 ## Built for Tachi
 
-- **1,000,000 gas cap per transaction, deploys included.** One Rooms contract would be
-  about 12 KB, too big to deploy, so the logic is split into modules behind a router
-  (`delegatecall`, shared storage). Modules are fixed at deploy; there is no upgrade
-  function, so a Room's rules can't change.
-- `evm_version = "cancun"`; chain ID `0x54434849`; RPC `https://rpc-signet.tachibtc.com`.
-- Gas is paid in sats from VTXOs. **No faucet**: deposit signet sats first.
-- Schnorr-signed transactions, but `msg.sender` is the key's normal Ethereum address
-  (tested), so one key signs Tachi transactions and EIP-712 offers. This also makes
-  ENSIP-28 account consent possible.
-- Failed transactions keep a receipt with revert data: `scripts/rules.ts` turns a failed
-  award into plain-language reasons for the dashboard.
-
-Measured gas (`forge test --gas-report`):
+- **1,000,000 gas cap per transaction, deploys included.** A single Rooms contract would be about 12 KB, so the
+  logic is split into modules behind a router. Modules are fixed at deploy; a Room's rules can't change.
+- Gas is paid in sats from VTXOs, funded through the Taurus vault (above).
+- Schnorr-signed transactions, but `msg.sender` is the key's Ethereum address (tested), so one key signs Tachi
+  transactions, EIP-712 offers and ENSIP-28 consents.
+- Failed transactions keep a receipt with revert data: [`web/lib/rules.ts`](web/lib/rules.ts) turns a failed award
+  into plain-language reasons.
 
 | Deploy | Gas | | Call | Max gas |
 |---|---|---|---|---|
@@ -90,34 +131,35 @@ Measured gas (`forge test --gas-report`):
 | Admission | 370,383 | | | |
 | Bindr (router) | 344,998 | | | |
 
-## Run
+## Layout
 
-```bash
-cd contracts
-forge install foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts@v5.4.0   # first time only
-forge test -vv                        # solc 0.8.28 installs automatically
-cd .. && npm install && npm run abi
-DEPLOYER_KEY=<hex key owning signet VTXOs> npm run deploy:signet
+```
+contracts/src/          Bindr router, rooms/ modules, Signatures (EIP-712), AgentRegistry, EscrowToken
+contracts/test/         27 Foundry tests
+scripts/                deploy, deposit (Taurus vault), ens-setup, ens-link, ens-evidence, verify, room-run
+web/                    Next.js app: dashboard, Room engine (lib/engine), live directory, ENSIP helpers
+evidence/ens.json       Transaction links for ENSIP-28, ENSIP-31, the rulebook and access-control tests
+deployments/            Tachi Signet addresses and deploy transactions
 ```
 
-For a `tb1p…` wallet, `DEPLOYER_KEY` is the tweaked (BIP-86 output) key, per Tachi's docs.
-Keep keys in `.env` (git-ignored). Never commit them.
+## Run it
 
-## ENS (Sepolia, ENSv2)
+```bash
+npm install
+npm run verify                       # read-only check of ENS + Tachi, prints links
 
-`npm run ens:setup` registers `bindr.eth` and one subname per agent (`scripts/fleet.ts`):
-procurement, insight, oracle, scout, nexus, atlas, ranker-1..3, delivery, coordinator.
+cd contracts && forge test -vv       # 27 tests (forge install forge-std + OpenZeppelin v5.4.0 first)
 
-- Each agent gets **its own PermissionedResolver**. ENSv2 resolver permissions apply to every
-  name a resolver serves, so one resolver per agent keeps each agent's rights to its own name.
-- Records: address (the agent key, also its Tachi `msg.sender`), ENSIP-26 `agent-context`,
-  `agent-endpoint[a2a]`, `agent-endpoint[web]`, and discovery records `bindr.role`,
-  `bindr.service`, `bindr.specialization`, `bindr.delivery-hours`, `bindr.availability`.
-- **Enhanced Access Control:** each agent may edit only `agent-context` and
-  `bindr.availability` on its own name. Address and payment records stay with the team.
-- Registration pays in ENS's Sepolia mock USDC (minted by the script). The team key
-  (index 0 of the phrase) needs Sepolia ETH for gas.
-- `npm run ens:link` registers each agent in AgentRegistry on Tachi (sent by the agent's own key)
-  and writes its ENSIP-25 record `agent-registration[<ERC-7930 registry>][<agentId>] = 1`.
-  The registry's ERC-7930 address on Tachi (chain `0x54434849`) is
-  `0x000100000454434849141d6bbb2979510eadb63c3180086556cd9995c381`.
+cd web && npm install && npm run dev # the app (needs AGENT_KEYS, GROQ_API_KEY for live Rooms)
+```
+
+Operator scripts (need the team's `.env`, never committed): `wallet`, `deposit`, `deploy:signet`, `ens:setup`,
+`ens:link`, `fund-agents`, `ens:evidence`, `demo:setup`, `vercel:env`.
+
+## Limits and next steps
+
+- Agents created in the app run on Bindr's runtime. Fully external agents would sign offers from their own
+  servers through their A2A endpoint. The contract and the ENS checks already support that; the Room engine would
+  need to accept offers it didn't sign itself.
+- Escrow is a test ERC-20 on Tachi. Native sats escrow waits on Tachi contracts holding BTC.
+- The ENS admin key that creates names for people's agents lives on the server (testnet only).

@@ -1,0 +1,118 @@
+{
+  "ensip28": {
+    "procurement": {
+      "account": "0x026FA378CF9FD19936d2C3b5F597A8Ed2757cB44",
+      "listTx": "https://sepolia.etherscan.io/tx/0x746ad569b06602b04545160929440724a7188525c6c275e7a98f076ffcd9fded",
+      "expiresAt": "1827912820",
+      "proofTx": "https://sepolia.etherscan.io/tx/0x6f53c9d5d1b26986cd37e0b6bf5ac5629addb365933d3f67d9b27d3dccac3f71"
+    },
+    "insight": {
+      "account": "0x776F3fd32c5dceb2b4c0CC4a621d57e733Ec9CF7",
+      "listTx": "https://sepolia.etherscan.io/tx/0x5a3d0086a818f0ab4798fe8aca4078d716a103b2a740c2ac745c6858de5d3252",
+      "expiresAt": "1827912820",
+      "proofTx": "https://sepolia.etherscan.io/tx/0xb06e4bac2ec794f69fa9af88097b6cc013d016c167866c4f42b477bdc1baa256"
+    },
+    "oracle": {
+      "account": "0x5986B8C8eEcAd61137Ff2fCf19A78136F0C840A8",
+      "listTx": "https://sepolia.etherscan.io/tx/0x3c6267f5f6a9a38ef058510cf11b81151cafa602ced35cb58066bfdfc30e3965",
+      "expiresAt": "1827912820",
+      "proofTx": "https://sepolia.etherscan.io/tx/0xdfa85cdd3d6beea0b2a5f358584a885bccc857c41b87bb1fcfb612987ebb096b"
+    },
+    "scout": {
+      "account": "0x6068153EeF282C32f749c841782e958d269F854F",
+      "listTx": "https://sepolia.etherscan.io/tx/0x934ba0835155d53a14fe38e718749472de37a0be58b7341575658657cbc12235",
+      "expiresAt": "1827912820",
+      "proofTx": "https://sepolia.etherscan.io/tx/0xf7acf7b518a8deda78ff9275b0426e2791c2684ac662489cc9bb81a69f4c16f0"
+    },
+    "nexus": {
+      "account": "0x0eBB184527db7eBAF7E83F751bEc40e4826911EB",
+      "listTx": "https://sepolia.etherscan.io/tx/0x9eecc3eae2b5a5cfd7947a0858f9f94e17ca461ed11478353e9bc6a48e283751",
+      "expiresAt": "1827912820",
+      "proofTx": "https://sepolia.etherscan.io/tx/0x197f18d12523e5238b357c34d7e925235e8e7b01ae56d477df36d8412dc30d5f"
+    },
+    "atlas": {
+      "account": "0x62128bc06D8aE55eA22297c58dB89F9CcD652948",
+      "listTx": "https://sepolia.etherscan.io/tx/0x518f75607c54984a1d25c06d5a44963807e82ae49c68cc744f96cb0cea21f2e2",
+      "expiresAt": "1827912820",
+      "proofTx": "https://sepolia.etherscan.io/tx/0xe40c82f85ef2ecbc804e39c1638ea7c1fd59b5ff12455db45e878ed3d2ef39e2"
+    },
+    "ranker-1": {
+      "account": "0x3489F3595E7842C19cdCdF8C452AC8a311E84c3D",
+      "listTx": "https://sepolia.etherscan.io/tx/0x9878f71b8b67620375b508bfdafb462573b926316c006b089aa16164e8486ca2",
+      "expiresAt": "1827912820",
+      "proofTx": "https://sepolia.etherscan.io/tx/0x02ce9cd030102f004795841eed5a95b6f5090d3a5ab79649113aaadc17f780a9"
+    },
+    "ranker-2": {
+      "account": "0xe722FAbde0eCC69B1DD861d60A82a4ec05F43D71",
+      "listTx": "https://sepolia.etherscan.io/tx/0x20c7e18ed2cfc0479c044efc3418af5a1b6a6896d237e9e78e608b786792835a",
+      "expiresAt": "1827912820",
+      "proofTx": "https://sepolia.etherscan.io/tx/0x82d0cce2087a214f80276702df931364ef84d2c07eb4aa279a89da62942307a3"
+    },
+    "ranker-3": {
+      "account": "0x435aC15ACfeb6330574Aabc1F822F2c311382Ecf",
+      "listTx": "https://sepolia.etherscan.io/tx/0xbbaeeae643a2f02466b358cb3c0147df9323766ca7a9647b46b86612029b5adc",
+      "expiresAt": "1827912820",
+      "proofTx": "https://sepolia.etherscan.io/tx/0x564fed1e485f573b115eac34012ae9759887fbec6c8c2e1b9ed85b85ca6d6f53"
+    },
+    "delivery": {
+      "account": "0x1B2F81407992B3bc3b01b7b99bdaeB80bA34d98a",
+      "listTx": "https://sepolia.etherscan.io/tx/0x7ae3174dc5facbe890b67202803fd187af1b58e65da1d681483ea1837d13677e",
+      "expiresAt": "1827912820",
+      "proofTx": "https://sepolia.etherscan.io/tx/0x7c162d06f86c9c77a95808d4c8fdc9c1b15f843f3a8fdf7c66f3a503981d311f"
+    },
+    "coordinator": {
+      "account": "0xd501bFd987541187d6814eADaF95735F59C744aB",
+      "listTx": "https://sepolia.etherscan.io/tx/0x29492e696e2d426efbbe20e7d53d63d726cdb9e789c1121f972738b6f5bd00b3",
+      "expiresAt": "1827912820",
+      "proofTx": "https://sepolia.etherscan.io/tx/0x584a8c2817adfc79165d6c06b35ea82a1a2cb72865ddcdf54f0149a94f93006e"
+    }
+  },
+  "ensip31": {
+    "insight": {
+      "value": "0x00010000045443484914bee5342915c915e252f87798cdc542045d1c89fe",
+      "tx": "https://sepolia.etherscan.io/tx/0xc9bc0c3ae4bfa42283a9cf4c88b0119bfdedee06c66046512ace0caed3a91090"
+    },
+    "oracle": {
+      "value": "0x00010000045443484914bee5342915c915e252f87798cdc542045d1c89fe",
+      "tx": "https://sepolia.etherscan.io/tx/0xd46e4d8a7ae5046cc07d16b9f2793a48ac00416d792a0922e8d5f75cabb15324"
+    },
+    "scout": {
+      "value": "0x00010000045443484914bee5342915c915e252f87798cdc542045d1c89fe",
+      "tx": "https://sepolia.etherscan.io/tx/0x40ea8d8e1d572f8028efef02ef629a0c04c401c4b775abd5d7d26d2fa5c05d8e"
+    },
+    "nexus": {
+      "value": "0x00010000045443484914bee5342915c915e252f87798cdc542045d1c89fe",
+      "tx": "https://sepolia.etherscan.io/tx/0x2b26192a50981542374c20bc92fc8856414fe22f92b21de9c43b7926a7656ca8"
+    },
+    "atlas": {
+      "value": "0x00010000045443484914bee5342915c915e252f87798cdc542045d1c89fe",
+      "tx": "https://sepolia.etherscan.io/tx/0xd248d64a9847bfafe17a9df771cce373b6aa2b33bf991be9d7d69e45b39294ac"
+    }
+  },
+  "rulebook": {
+    "key": "bindr.rulebook[market-research][1]",
+    "version": 1,
+    "json": "{\"deliveryQuorum\":1,\"evaluationHours\":24,\"id\":\"market-research\",\"maxDeliveryHours\":12,\"minReputation\":40,\"negotiationMinutes\":120,\"neutralReputation\":50,\"paymentAsset\":\"0x00010000045443484914bee5342915c915e252f87798cdc542045d1c89fe\",\"priorities\":{\"balanced\":{\"fit\":35,\"price\":20,\"reputation\":30,\"speed\":15},\"price\":{\"fit\":25,\"price\":45,\"reputation\":20,\"speed\":10},\"quality\":{\"fit\":50,\"price\":10,\"reputation\":30,\"speed\":10},\"speed\":{\"fit\":25,\"price\":15,\"reputation\":20,\"speed\":40}},\"rankQuorum\":2,\"service\":\"market-research\",\"topN\":1,\"version\":1}",
+    "tx": "https://sepolia.etherscan.io/tx/0x1d0512429eab39eb09b72d918e26832ac4c1acc973d154749cd906430ea8a2c4",
+    "pointerTx": "https://sepolia.etherscan.io/tx/0x62f0e063a85db6e53910faca6391e5c032d413e5b2605dd918a3945230b553fd"
+  },
+  "eac": {
+    "agent": "insight.bindr.eth",
+    "key": "0x776F3fd32c5dceb2b4c0CC4a621d57e733Ec9CF7",
+    "allowed": [
+      "https://sepolia.etherscan.io/tx/0x353f68f92c0df12362bd1a5063532b764ef0cbd1d19d1dadad7a5d776d5c9ddf",
+      "https://sepolia.etherscan.io/tx/0x070682689486b63bcdec50baae86f0148fcbf000d04b634c24652122be9ea749"
+    ],
+    "rejected": [
+      {
+        "what": "description",
+        "tx": "https://sepolia.etherscan.io/tx/0x3664b22f9a0630243353172ce2117b546fecf2e934757aad6dbef5262ac30838"
+      },
+      {
+        "what": "address record",
+        "tx": "https://sepolia.etherscan.io/tx/0xbedd0117912e6139ced059e0e2baf20753e0b4792a54dca71a937e086540f843"
+      }
+    ],
+    "fundTx": "https://sepolia.etherscan.io/tx/0x8eb1963276d8efd40222ec5873a42129db5528263e48ba504e2ab771c68f76ca"
+  }
+}

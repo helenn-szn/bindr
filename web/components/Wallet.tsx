@@ -29,6 +29,8 @@ type Ctx = {
   clearError: () => void;
   /** Asks the wallet to sign a plain-text message (personal_sign). Free: no transaction. */
   sign: (message: string) => Promise<`0x${string}`>;
+  /** EIP-712 signature (eth_signTypedData_v4). Switches the wallet to the domain's chain first if needed. */
+  signTypedData: (td: { domain: { chainId: number } & Record<string, unknown>; types: Record<string, { name: string; type: string }[]>; primaryType: string; message: Record<string, unknown> }) => Promise<`0x${string}`>;
   /** Set by components that want the picker opened (e.g. a "Connect wallet" link inside a form). */
   pickerOpen: boolean;
   setPickerOpen: (v: boolean) => void;
@@ -45,6 +47,9 @@ const WalletCtx = createContext<Ctx>({
   refresh: () => {},
   clearError: () => {},
   sign: async () => {
+    throw new Error("No wallet");
+  },
+  signTypedData: async () => {
     throw new Error("No wallet");
   },
   pickerOpen: false,
@@ -205,6 +210,25 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const signTypedData: Ctx["signTypedData"] = async (td) => {
+    const p = active.current;
+    if (!p || !address) throw new Error("Connect a wallet first.");
+    const want = `0x${td.domain.chainId.toString(16)}`;
+    try {
+      const now = (await p.request({ method: "eth_chainId" })) as string;
+      if (now?.toLowerCase() !== want) await withTimeout(p.request({ method: "wallet_switchEthereumChain", params: [{ chainId: want }] }), 60_000);
+    } catch (e) {
+      throw new Error(`Switch your wallet to Sepolia and try again. (${friendly(e)})`);
+    }
+    const domainFields = Object.keys(td.domain).map((k) => ({ name: k, type: k === "chainId" ? "uint256" : k === "verifyingContract" ? "address" : "string" }));
+    const payload = JSON.stringify({ domain: td.domain, types: { EIP712Domain: domainFields, ...td.types }, primaryType: td.primaryType, message: td.message }, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+    try {
+      return (await withTimeout(p.request({ method: "eth_signTypedData_v4", params: [address, payload] }), 120_000)) as `0x${string}`;
+    } catch (e) {
+      throw new Error(friendly(e));
+    }
+  };
+
   return (
     <WalletCtx.Provider
       value={{
@@ -219,6 +243,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         refresh: () => load(address),
         clearError: () => setError(null),
         sign,
+        signTypedData,
         pickerOpen,
         setPickerOpen,
       }}

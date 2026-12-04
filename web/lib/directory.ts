@@ -4,6 +4,7 @@ import { sepolia } from "viem/chains";
 import { normalize } from "viem/ens";
 import { registryAbi } from "./data";
 import { addr, tachiCall } from "./chain";
+import { SEPOLIA_ID, ownedAccounts } from "./ensips";
 
 /**
  * The live agent directory. Nothing here is a fixed list:
@@ -46,7 +47,10 @@ export type DirAgent = {
   specialization: string | null;
   deliveryHours: number | null;
   context: string | null;
-  /** The person's wallet that owns this agent (ENS record bindr.owner). Null = one of Bindr's own agents. */
+  /**
+   * The person's wallet that owns this agent: an ENSIP-28 account on Sepolia whose signed consent verifies.
+   * Null = one of Bindr's own agents (or an owner claim that doesn't verify).
+   */
   ownerWallet: string | null;
 };
 export type Directory = { root: string; registry: string; registryFromEns: boolean; agents: DirAgent[]; readAt: string };
@@ -76,6 +80,10 @@ async function load(): Promise<Directory> {
         const [address, ...vals] = await Promise.all([client.getEnsAddress({ name: normalize(e.name) }).catch(() => null), ...KEYS.map((k) => text(e.name, k))]);
         const r = Object.fromEntries(KEYS.map((k, i) => [k, vals[i] || null])) as Record<(typeof KEYS)[number], string | null>;
         const label = e.name.slice(0, -(ROOT.length + 1));
+        // ENSIP-28: the owner's wallet must be listed on the name AND have signed its consent.
+        const claimed = r["bindr.owner"];
+        const owners = claimed ? (await ownedAccounts(client as never, e.name, SEPOLIA_ID)).filter((x) => x.verified) : [];
+        const owner = owners.find((x) => x.account.toLowerCase() === claimed?.toLowerCase()) ?? owners[0];
         return {
           label,
           name: e.name,
@@ -90,14 +98,14 @@ async function load(): Promise<Directory> {
           specialization: r["bindr.specialization"],
           deliveryHours: r["bindr.delivery-hours"] ? Number(r["bindr.delivery-hours"]) : null,
           context: r["agent-context"],
-          ownerWallet: r["bindr.owner"] && /^0x[0-9a-fA-F]{40}$/.test(r["bindr.owner"]) ? r["bindr.owner"] : null,
+          ownerWallet: owner?.account ?? null,
         } satisfies DirAgent;
       }),
   );
   return { root: ROOT, registry, registryFromEns: !!fromEns, agents, readAt: new Date().toISOString() };
 }
 
-const cached = unstable_cache(load, ["bindr-directory-v2"], { revalidate: 60, tags: ["directory"] });
+const cached = unstable_cache(load, ["bindr-directory-v3"], { revalidate: 60, tags: ["directory"] });
 
 /** The directory, or null if Tachi or ENS can't be reached right now. */
 export async function directory(): Promise<Directory | null> {

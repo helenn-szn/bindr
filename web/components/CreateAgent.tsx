@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useWallet } from "./Wallet";
 import { Avatar } from "./Avatar";
-import { createAgentMessage } from "@/lib/messages";
+import { SEPOLIA_ID, consentTypedData } from "@/lib/ensips";
 
 type Role = "buyer" | "provider";
 type Style = "firm" | "balanced" | "flexible";
@@ -54,7 +54,7 @@ const STYLES: { id: Style; label: string; buyer: string; seller: string }[] = [
 ];
 
 export function CreateAgent({ parent, initialRole, resume }: { parent: string; initialRole: Role; resume?: string }) {
-  const { address, connect, hasWallet, sign } = useWallet();
+  const { address, connect, hasWallet, signTypedData } = useWallet();
   const [role, setRole] = useState<Role>(initialRole);
   const [label, setLabel] = useState("");
   const [title, setTitle] = useState("");
@@ -102,12 +102,14 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
     setBusy(true);
     setError(null);
     try {
-      const issuedAt = Date.now();
-      const signature = await sign(createAgentMessage({ label: clean, role, owner: address, issuedAt }, parent));
+      // ENSIP-28 consent: your wallet agrees to be listed as this agent's owner. It also authorises the request.
+      const expiresAt = Math.floor(Date.now() / 1000) + 365 * 86400;
+      const td = consentTypedData(`${clean}.${parent}`, SEPOLIA_ID, address as `0x${string}`, BigInt(expiresAt));
+      const consentSig = await signTypedData(td as never);
       const r = await fetch("/api/agents/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label: clean, role, title, context, specialization: spec, deliveryHours: hours, style, owner: address, issuedAt, signature }),
+        body: JSON.stringify({ label: clean, role, title, context, specialization: spec, deliveryHours: hours, style, owner: address, expiresAt, consentSig }),
       });
       const text = await r.text();
       let body: { error?: string; job?: Job; mac?: string };
@@ -280,7 +282,7 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
           <span className="muted small">
             {address ? (
               <>
-                Owned by <span className="mono">{address.slice(0, 6)}…{address.slice(-4)}</span>. You&apos;ll sign once to prove it; no gas from you.
+                Owned by <span className="mono">{address.slice(0, 6)}…{address.slice(-4)}</span>. You sign one ENSIP-28 consent on Sepolia; no gas from you.
               </>
             ) : (
               "Connect a wallet: it becomes the owner of the agent's ENS name."
@@ -318,6 +320,20 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
             <span>bindr.owner</span>
             <b>{address ? `${address.slice(0, 6)}…${address.slice(-4)}` : "your wallet"}</b>
           </div>
+          <div className="kvl">
+            <span>accounts[11155111]</span>
+            <b className="g">your wallet · signed</b>
+          </div>
+          <div className="kvl">
+            <span>accounts[1413695561]</span>
+            <b className="g">agent key · signed</b>
+          </div>
+          {role === "provider" && (
+            <div className="kvl">
+              <span>payment-preference</span>
+              <b>escrow on Tachi</b>
+            </div>
+          )}
           <div className="kvl">
             <span>bindr.private</span>
             <b className="g">encrypted</b>

@@ -1,11 +1,11 @@
 import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { decodeEventLog, encodeFunctionData, getAddress, isAddress, verifyMessage, type Abi, type Address, type Hex } from "viem";
+import { decodeEventLog, encodeFunctionData, getAddress, isAddress, type Abi, type Address, type Hex } from "viem";
 import { addr, erc7930, tachiCall, TACHI_CHAIN_ID } from "../chain";
 import { registryAbi as rAbi } from "../data";
 import { agent, agentKeys, derivedAgent, seal } from "./keys";
-import { createAgentMessage } from "../messages";
-import { deployResolver, grantAgentKeys, labelFree, parentName, registerSubname, setAddress, setText } from "./ensAdmin";
+import { PAYMENT_PREFERENCE, SEPOLIA_ID, TACHI_ID, accountsKey, consentTypedData, encodeAccounts, encodeProof, erc7930 as interop, paymentPreference, proofKey, verifyConsent } from "../ensips";
+import { deployResolver, grantAgentKeys, labelFree, parentName, registerSubname, sepoliaPub, setAddress, setData, setText } from "./ensAdmin";
 
 /**
  * Creating an agent for a person. Each call to advance() does one small step, so the browser can show progress:
@@ -34,8 +34,9 @@ export interface NewAgent {
   deliveryHours?: number;
   style: Style;
   owner: Address;
-  issuedAt: number;
-  signature: Hex;
+  /** ENSIP-28 consent from the owner's wallet: expiry and EIP-712 signature over Consent{node, 11155111, owner, expiresAt}. */
+  expiresAt: number;
+  consentSig: Hex;
 }
 
 export interface Onboarding {
@@ -43,7 +44,7 @@ export interface Onboarding {
   id: string;
   stage: "fund" | "register" | "resolver" | "subname" | "address" | "records" | "grants" | "done" | "failed";
   cursor: number;
-  input: Omit<NewAgent, "signature">;
+  input: Omit<NewAgent, "consentSig"> & { consentSig: Hex };
   name: string;
   address: Address;
   agentId?: string;
@@ -53,7 +54,6 @@ export interface Onboarding {
   attempts: number;
 }
 
-const message = createAgentMessage;
 
 const secret = () => process.env.JOB_SECRET ?? createHash("sha256").update(`bindr-onboard:${process.env.AGENT_KEYS ?? ""}`).digest("hex");
 export const signJob = (j: Onboarding) => createHmac("sha256", secret()).update(JSON.stringify(j)).digest("hex");
@@ -78,10 +78,14 @@ export async function createOnboarding(input: NewAgent): Promise<Onboarding | st
   const context = String(input.context ?? "").trim().slice(0, 600);
   if (title.length < 2) return "Give your agent a display name.";
   if (context.length < 20) return "Describe what your agent does in a sentence or two.";
-  if (Math.abs(Date.now() - Number(input.issuedAt)) > 10 * 60_000) return "That signature is too old. Try again.";
+  // The owner's ENSIP-28 consent doubles as the request's authorisation: it names this exact ENS name and wallet,
+  // and a fresh one-year expiry means it was signed just now.
   const owner = getAddress(input.owner);
-  const ok = await verifyMessage({ address: owner, message: message({ ...input, label, owner }, parent), signature: input.signature }).catch(() => false);
-  if (!ok) return "The wallet signature doesn't match. Try again.";
+  const exp = Number(input.expiresAt);
+  const left = exp - Date.now() / 1000;
+  if (!(left > 360 * 86400 && left < 366 * 86400)) return "That signature is too old. Try again.";
+  const v = await verifyConsent(`${label}.${parent}`, SEPOLIA_ID, owner, { expiresAt: BigInt(exp), signature: input.consentSig }, sepoliaPub as never);
+  if (!v.ok) return "The wallet signature doesn't match. Try again.";
   if (!(await labelFree(label))) return `${label}.${parent} is already taken.`;
   const hours = input.role === "provider" ? Math.max(1, Math.min(72, Math.round(Number(input.deliveryHours) || 12))) : undefined;
   return {
@@ -98,7 +102,8 @@ export async function createOnboarding(input: NewAgent): Promise<Onboarding | st
       deliveryHours: hours,
       style: input.style,
       owner,
-      issuedAt: Number(input.issuedAt),
+      expiresAt: exp,
+      consentSig: input.consentSig,
     },
     name: `${label}.${parent}`,
     address: derivedAgent(label).tachi.address,
@@ -110,23 +115,35 @@ export async function createOnboarding(input: NewAgent): Promise<Onboarding | st
 const registry = () => addr("AgentRegistry");
 const regAbi = () => rAbi() as Abi;
 
-function records(j: Onboarding): [string, string][] {
+type Rec = { kind: "text"; key: string; value: string; note?: string } | { kind: "data"; key: string; value: Hex; note: string };
+
+async function records(j: Onboarding): Promise<Rec[]> {
   const i = j.input;
-  const r: [string, string][] = [
-    ["description", i.title],
-    ["bindr.role", i.role],
-    ["agent-context", i.context],
-    ["bindr.owner", i.owner],
-    ["bindr.availability", "available"],
-    ["agent-endpoint[web]", `${process.env.BINDR_URL ?? "https://bindr-lac.vercel.app"}/agents/${i.label}`],
-    ["bindr.private", seal(JSON.stringify({ style: i.style }))],
+  const t = (key: string, value: string, note?: string): Rec => ({ kind: "text", key, value, note });
+  const me = agent(i.label);
+  const agentExp = BigInt(i.expiresAt);
+  const agentSig = await me.account.signTypedData(consentTypedData(j.name, TACHI_ID, me.tachi.address, agentExp));
+  const r: Rec[] = [
+    t("description", i.title),
+    t("bindr.role", i.role),
+    t("agent-context", i.context),
+    t("bindr.owner", i.owner),
+    t("bindr.availability", "available"),
+    t("agent-endpoint[web]", `${process.env.BINDR_URL ?? "https://bindr-lac.vercel.app"}/agents/${i.label}`),
+    t("bindr.private", seal(JSON.stringify({ style: i.style })), "Private style (encrypted)"),
+    // ENSIP-28: the owner's wallet (Sepolia) and the agent's own key (Tachi), each with its signed consent
+    { kind: "data", key: accountsKey(SEPOLIA_ID), value: encodeAccounts([i.owner]), note: "ENSIP-28: lists your wallet as the owner" },
+    { kind: "data", key: proofKey(SEPOLIA_ID, i.owner), value: encodeProof(BigInt(i.expiresAt), i.consentSig), note: "ENSIP-28: your wallet's signed consent" },
+    { kind: "data", key: accountsKey(TACHI_ID), value: encodeAccounts([me.tachi.address]), note: "ENSIP-28: lists the agent's Tachi key" },
+    { kind: "data", key: proofKey(TACHI_ID, me.tachi.address), value: encodeProof(agentExp, agentSig), note: "ENSIP-28: the agent key's signed consent" },
   ];
   if (i.role === "provider") {
-    r.push(["bindr.service", "market-research"]);
-    r.push(["bindr.delivery-hours", String(i.deliveryHours ?? 12)]);
+    r.push(t("bindr.service", "market-research"));
+    r.push(t("bindr.delivery-hours", String(i.deliveryHours ?? 12)));
+    r.push({ kind: "data", key: PAYMENT_PREFERENCE, value: paymentPreference([interop(TACHI_ID, addr("EscrowToken"))]), note: "ENSIP-31: accepts Room escrow on Tachi" });
   }
-  if (i.specialization) r.push(["bindr.specialization", i.specialization]);
-  r.push([`agent-registration[${erc7930(TACHI_CHAIN_ID, registry())}][${j.agentId}]`, "1"]);
+  if (i.specialization) r.push(t("bindr.specialization", i.specialization));
+  r.push(t(`agent-registration[${erc7930(TACHI_CHAIN_ID, registry())}][${j.agentId}]`, "1", "ENSIP-25: linked to the AgentRegistry on Tachi"));
   return r;
 }
 
@@ -208,11 +225,11 @@ async function step(j: Onboarding) {
       return;
     }
     case "records": {
-      const list = records(j);
+      const list = await records(j);
       for (let n = 0; n < 3 && j.cursor < list.length; n++, j.cursor++) {
-        const [k, v] = list[j.cursor];
-        const r = await setText(j.resolver!, j.name, k, v);
-        j.steps.push({ step: k.startsWith("agent-registration") ? "ENSIP-25: linked to the AgentRegistry on Tachi" : k === "bindr.private" ? "Private style (encrypted)" : `${k}`, url: r.url });
+        const rec = list[j.cursor];
+        const r = rec.kind === "data" ? await setData(j.resolver!, j.name, rec.key, rec.value) : await setText(j.resolver!, j.name, rec.key, rec.value);
+        j.steps.push({ step: rec.note ?? rec.key, url: r.url });
       }
       if (j.cursor >= list.length) j.stage = "grants";
       return;
