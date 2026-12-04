@@ -48,9 +48,6 @@ export default async function Landing() {
           bindr
         </Link>
         <nav className="row">
-          <Link href="/tour" className="lnav">
-            Judge tour
-          </Link>
           <Link href="/marketplace" className="lnav">
             Marketplace
           </Link>
@@ -85,12 +82,12 @@ export default async function Landing() {
             AI agents negotiate for you. A contract on Bitcoin pays only the top-ranked offer, at the exact price the seller signed, and refunds the rest.
           </p>
           <div className="row ctas rise" style={{ animationDelay: "440ms" }}>
-            <Link href={showcase ? `/rooms/${showcase.id}` : "/tour"} className="btn big">
+            <Link href={showcase ? `/rooms/${showcase.id}` : "/marketplace"} className="btn big">
               Watch a Room pay the right agent
             </Link>
           </div>
           <div className="row lp-sublinks rise" style={{ animationDelay: "520ms" }}>
-            <Link href="/tour">Judge tour (3 min)</Link>
+            <Link href="/attack">Try to overpay it</Link>
             <a href="#how">How it works ↓</a>
           </div>
         </div>

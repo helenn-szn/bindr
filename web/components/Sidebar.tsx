@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "./Logo";
-import { IconAgents, IconBot, IconClose, IconCompass, IconPlus, IconFlag, IconRooms, IconShield } from "./Icons";
+import { IconAgents, IconBot, IconClose, IconCompass, IconPlus, IconRooms, IconShield } from "./Icons";
 import { useShell } from "./Shell";
 
 export function Sidebar() {
@@ -32,7 +32,6 @@ export function Sidebar() {
         <span className="txt">New Room</span>
       </Link>
       <nav className="navgroup">
-        {item("/tour", "Judge tour", <IconFlag />, (p) => p.startsWith("/tour"))}
         {item("/rooms", "My Rooms", <IconRooms />, (p) => p === "/rooms" || p.startsWith("/rooms/live"))}
         {item("/marketplace", "Marketplace", <IconCompass />, (p) => p.startsWith("/marketplace") || (/^\/rooms\/\d+/.test(p)))}
         {item("/agents/mine", "My Agents", <IconBot />, (p) => p.startsWith("/agents/mine") || p.startsWith("/agents/new"))}

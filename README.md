@@ -13,8 +13,7 @@ exact price the seller signed. Everything else is refunded. Prompt injection can
 
 | | |
 |---|---|
-| **Start here** | **[Judge tour, 3 minutes](https://bindr-lac.vercel.app/tour)**: a paid Room with its refund, a rejected attack, an ENS name, and a job you can post yourself |
-| Live app | https://bindr-lac.vercel.app |
+| **Live app** | **https://bindr-lac.vercel.app** |
 | Demo video | _link_ |
 | Rooms contract on Tachi Signet | [`0x21e3f95f…a40232`](https://signet.tachibtcscan.com/address/0x21e3f95ff6fd37f20036c057ef28a5ca31a40232) |
 | Root ENS name (Sepolia, ENSv2) | [`bindr.eth`](https://sepolia.app.ens.domains/bindr.eth) |
