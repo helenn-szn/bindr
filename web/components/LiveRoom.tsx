@@ -6,6 +6,7 @@ import { RoomView } from "./RoomView";
 import { LiveFeed, Offers } from "./LiveFeed";
 import { Avatar } from "./Avatar";
 import { RoomTimeline } from "./RoomTimeline";
+import { TachiLive } from "./TachiLive";
 import type { Run } from "@/lib/data";
 
 type Job = Run & {
@@ -62,13 +63,26 @@ export function LiveRoom({ id }: { id: string }) {
     running.current = true;
     (async () => {
       let cur = state;
+      let hiccups = 0;
       while (cur.job.stage !== "done" && cur.job.stage !== "failed") {
         try {
           const r = await fetch("/api/jobs/step", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cur) });
-          const body = await r.json();
-          if (!r.ok) {
+          const body = await r.json().catch(() => ({}));
+          if (r.status === 400) {
+            // Tampered or unreadable state: the only error a retry can't fix.
             cur = { ...cur, job: { ...cur.job, stage: "failed", error: body.error ?? "Request failed" } };
+          } else if (!r.ok) {
+            // A timeout, cold start or network blip: the saved state is still good, so try the same step again.
+            hiccups++;
+            if (hiccups > 8) cur = { ...cur, job: { ...cur.job, stage: "failed", error: body.error ?? `The server kept failing (${r.status}).` } };
+            else {
+              // Show the hiccup, but resend the signed state untouched (any edit would break its signature).
+              setState({ ...cur, job: { ...cur.job, error: `Connection hiccup (${r.status}), retrying…` } });
+              await new Promise((res) => setTimeout(res, Math.min(20_000, 2000 * hiccups)));
+              continue;
+            }
           } else {
+            hiccups = 0;
             cur = body;
             saveJob(id, cur);
             if (cur.job.roomId) saveMyRoom({ jobId: id, roomId: cur.job.roomId, task: String(cur.job.policy.task), createdAt: cur.job.startedAt });
@@ -205,6 +219,7 @@ export function LiveRoom({ id }: { id: string }) {
           </div>
         </div>
         <Offers draft={j.draft ?? {}} maxPrice={j.policy.maxPrice} compact />
+        <TachiLive />
       </aside>
     </div>
   );

@@ -1076,3 +1076,13 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
 .form > .grid, .form .grid.g2f, .form .grid.g3f { margin-top: 26px; column-gap: 20px; row-gap: 22px; }
 .form .grid > div > label:first-child { margin-top: 0; }
 @media (max-width: 640px) { .form label { margin-top: 22px; } .form > .grid { margin-top: 22px; } }
+
+/* Tachi live (WebSocket) */
+.tachilive .tl-head { display: flex; justify-content: space-between; align-items: center; }
+.tl-state { display: inline-flex; align-items: center; gap: 6px; font: 400 11px var(--mono); color: var(--muted); }
+.tl-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.tl-state.live { color: var(--primary); }
+.tl-state.live i { background: var(--primary); animation: ping 1.6s infinite; }
+.tl-block { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); }
+.tl-credit { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--primary-dim); color: #cde; }
+.tl-note { margin: 10px 0 0; }

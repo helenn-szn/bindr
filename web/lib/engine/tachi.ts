@@ -29,6 +29,10 @@ export type Ledger = { hash: string; url: string; txHex: string };
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 export type Sent = EVMReceipt & { hash: string; url: string };
 
+/** A broadcast that lost a race: same nonce, or coins another transaction just spent. Worth rebuilding. */
+const conflict = (e: unknown) => /nonce|spent|locked|conflict|double|already|mempool|in use|vtxo/i.test(String((e as Error)?.message ?? e));
+const jitter = (n: number) => new Promise((r) => setTimeout(r, 1200 * n + Math.random() * 1500));
+
 /** One Tachi key: reads, chain clock, and signed calls paid in sats from its VTXOs. */
 export class TachiKey {
   readonly client = new TachiClient({ baseUrl: TACHI_RPC });
@@ -60,35 +64,83 @@ export class TachiKey {
     let have = 0n;
     for (const v of free) {
       if (have >= need) break;
-      out.push({ vtxoId: Buffer.from(v.id, "hex"), valueSats: BigInt(v.amount) });
+      out.push({
+        vtxoId: Buffer.from(v.id, "hex"),
+        valueSats: BigInt(v.amount),
+      });
       have += BigInt(v.amount);
     }
     if (have < need) throw new Error(`${this.address} has ${have} sats, needs ${need}`);
     return out;
   }
 
-  private async ledgerSend(build: (a: { senderXOnly: Buffer; inputs: { vtxoId: Buffer; valueSats: bigint }[]; feeSats: bigint; nonce: bigint }) => Parameters<typeof signTachiTx>[0], amount: bigint): Promise<Ledger> {
+  private async ledgerSend(
+    build: (a: { senderXOnly: Buffer; inputs: { vtxoId: Buffer; valueSats: bigint }[]; feeSats: bigint; nonce: bigint }) => Parameters<typeof signTachiTx>[0],
+    amount: bigint,
+  ): Promise<Ledger> {
     const est = await getFeeEstimate({ baseUrl: TACHI_RPC });
     const feeSats = BigInt(Math.max(est.recommendedFeeSats, est.minFeeSats, 1));
     const senderXOnly = Buffer.from(this.owner, "hex");
-    const nonce = await getAccountNonce(senderXOnly, { baseUrl: TACHI_RPC });
-    const tx = await signTachiTx(build({ senderXOnly, inputs: await this.inputs(amount + feeSats), feeSats, nonce }), this.signer());
+    // Two Rooms can spend from the same key at once: if our nonce or coins were just taken, rebuild and resend.
+    let tx: Awaited<ReturnType<typeof signTachiTx>> | undefined;
+    for (let attempt = 1; ; attempt++) {
+      const nonce = await getAccountNonce(senderXOnly, { baseUrl: TACHI_RPC });
+      tx = await signTachiTx(
+        build({
+          senderXOnly,
+          inputs: await this.inputs(amount + feeSats),
+          feeSats,
+          nonce,
+        }),
+        this.signer(),
+      );
+      try {
+        await broadcastTachiTx(tx, {
+          url: `${TACHI_RPC}/tachi_txBroadcastSync`,
+        });
+        break;
+      } catch (e) {
+        if (attempt >= 4 || !conflict(e)) throw e;
+        await jitter(attempt);
+      }
+    }
     const hash = Buffer.from(tachiTxHash(tx)).toString("hex");
-    await broadcastTachiTx(tx, { url: `${TACHI_RPC}/tachi_txBroadcastSync` });
-    const st = await waitForTachiTxCommit(hash, { baseUrl: TACHI_RPC, overallTimeoutMs: 90_000 });
+    const st = await waitForTachiTxCommit(hash, {
+      baseUrl: TACHI_RPC,
+      overallTimeoutMs: 90_000,
+    });
     if (st.code !== 0) throw new Error(`Tachi rejected the transaction: ${st.log}`);
-    return { hash, url: `${EXPLORER}/tx/${hash}`, txHex: Buffer.from(encodeTachiTx(tx)).toString("hex") };
+    return {
+      hash,
+      url: `${EXPLORER}/tx/${hash}`,
+      txHex: Buffer.from(encodeTachiTx(tx)).toString("hex"),
+    };
   }
 
   /** Opens an on-chain payment request to this key (x402: the seller's side). Its ID is the tx hash. */
   requestPayment(amountSats: bigint, memo: string) {
-    return this.ledgerSend((a) => buildTachiTxPaymentRequest({ ...a, amountSats, expiryHeight: 0n, memo: memo.slice(0, 200) }), 0n);
+    return this.ledgerSend(
+      (a) =>
+        buildTachiTxPaymentRequest({
+          ...a,
+          amountSats,
+          expiryHeight: 0n,
+          memo: memo.slice(0, 200),
+        }),
+      0n,
+    );
   }
 
   /** Pays an open payment request in sats (x402: the buyer's side). */
   payRequest(requestId: string, payeeXOnly: string, amountSats: bigint) {
     return this.ledgerSend(
-      (a) => buildTachiTxPaymentRequestPay({ ...a, to: Buffer.from(payeeXOnly, "hex"), amountSats, requestId: Buffer.from(requestId, "hex") }),
+      (a) =>
+        buildTachiTxPaymentRequestPay({
+          ...a,
+          to: Buffer.from(payeeXOnly, "hex"),
+          amountSats,
+          requestId: Buffer.from(requestId, "hex"),
+        }),
       amountSats,
     );
   }
@@ -99,13 +151,23 @@ export class TachiKey {
   }
 
   async chainTime(): Promise<bigint> {
-    const r = await this.client.evmCall({ from: this.address, data: "0x425f5260205ff3" });
+    const r = await this.client.evmCall({
+      from: this.address,
+      data: "0x425f5260205ff3",
+    });
     const h = (r.return_data ?? "").replace(/^0x/, "");
     if (r.status === 1 && h.length >= 2) return BigInt("0x" + h);
     return BigInt(Math.floor(Date.now() / 1000));
   }
 
-  async send(to: string, data: string, opts: { expectRevert?: boolean; pay?: { owner: string; amount: bigint }[] } = {}): Promise<Sent> {
+  async send(
+    to: string,
+    data: string,
+    opts: {
+      expectRevert?: boolean;
+      pay?: { owner: string; amount: bigint }[];
+    } = {},
+  ): Promise<Sent> {
     let sim = await this.client.evmCall({ from: this.address, to, data });
     for (let i = 0; i < 3 && sim.status !== 1 && !opts.expectRevert; i++) {
       await new Promise((r) => setTimeout(r, 3000));
@@ -122,28 +184,38 @@ export class TachiKey {
     // Optional VTXO payments riding along with the call (how the treasury hands gas to a new agent).
     const paying = (opts.pay ?? []).reduce((t, p) => t + p.amount, 0n);
     const need = fee + paying;
-    const { vtxos } = await this.client.getAddressVtxos(this.owner);
-    const free = vtxos.filter((v) => !v.spent && !v.locked).sort((a, b) => b.amount - a.amount);
-    const inputs: string[] = [];
-    let have = 0n;
-    for (const v of free) {
-      if (have >= need) break;
-      inputs.push(v.id);
-      have += BigInt(v.amount);
+    // Two Rooms can spend from the same key at once (the treasury does): on a nonce or coin clash, rebuild and resend.
+    let signed!: Awaited<ReturnType<typeof signEVMTx>>;
+    for (let attempt = 1; ; attempt++) {
+      const { vtxos } = await this.client.getAddressVtxos(this.owner);
+      const free = vtxos.filter((v) => !v.spent && !v.locked).sort((a, b) => b.amount - a.amount);
+      const inputs: string[] = [];
+      let have = 0n;
+      for (const v of free) {
+        if (have >= need) break;
+        inputs.push(v.id);
+        have += BigInt(v.amount);
+      }
+      if (have < need) throw new Error(`${this.address} is out of Tachi gas`);
+      const tx = buildCallTx({
+        inputs,
+        outputs: [...(opts.pay ?? []), ...(have > need ? [{ owner: this.owner, amount: have - need }] : [])],
+        pubKey: this.owner,
+        nonce: await this.client.getEvmNonce(this.owner),
+        gasLimit,
+        gasPrice: 1n,
+        to,
+        data,
+      });
+      signed = await signEVMTx(tx, (h) => schnorr.sign(h, this.#key));
+      try {
+        await this.client.sendEvmTx(signed);
+        break;
+      } catch (e) {
+        if (attempt >= 4 || !conflict(e)) throw e;
+        await jitter(attempt);
+      }
     }
-    if (have < need) throw new Error(`${this.address} is out of Tachi gas`);
-    const tx = buildCallTx({
-      inputs,
-      outputs: [...(opts.pay ?? []), ...(have > need ? [{ owner: this.owner, amount: have - need }] : [])],
-      pubKey: this.owner,
-      nonce: await this.client.getEvmNonce(this.owner),
-      gasLimit,
-      gasPrice: 1n,
-      to,
-      data,
-    });
-    const signed = await signEVMTx(tx, (h) => schnorr.sign(h, this.#key));
-    await this.client.sendEvmTx(signed);
     const hash = await evmTxHash(signed);
     for (let waited = 0; ; waited += 1500) {
       try {

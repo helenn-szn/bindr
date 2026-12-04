@@ -78,13 +78,17 @@ export async function ai<T = Record<string, unknown>>(system: string, user: stri
   if (model === undefined) model = await pickModel(PROVIDER);
   if (!model) return null;
 
+  // A Room step has a few minutes in total: one slow or rate-limited model call mustn't eat them all.
+  const deadline = Date.now() + Number(env.AI_BUDGET_MS ?? 45_000);
   for (let attempt = 1; attempt <= 6; attempt++) {
+    if (Date.now() > deadline) break;
     try {
       const wait = lastCall + GAP_MS - Date.now();
       if (wait > 0) await sleep(wait);
       lastCall = Date.now();
       const reasoning = /gpt-oss/.test(model) ? { reasoning_effort: "low" } : {};
       const r = await fetch(`${PROVIDER.base}/chat/completions`, {
+        signal: AbortSignal.timeout(Math.max(5_000, deadline - Date.now())),
         method: "POST",
         headers: { Authorization: `Bearer ${PROVIDER.key}`, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -101,6 +105,10 @@ export async function ai<T = Record<string, unknown>>(system: string, user: stri
       });
       if (r.status === 429 || r.status >= 500) {
         const wait = Number(r.headers.get("retry-after")) * 1000 || 5000 * attempt;
+        if (Date.now() + wait > deadline) {
+          console.log(`   (${PROVIDER.name} busy: ${r.status}. Using the scripted answer.)`);
+          return null;
+        }
         console.log(`   (${PROVIDER.name} busy: ${r.status}, retrying in ${Math.round(wait / 1000)}s)`);
         await sleep(Math.min(wait, 30_000));
         continue;

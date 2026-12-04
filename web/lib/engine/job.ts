@@ -304,10 +304,15 @@ async function stepOpen(job: Job) {
   const max = BigInt(p.maxPrice);
   if ((await treasury.sats()) < 3_000n) throw new Error("The demo treasury is out of gas. Try again later.");
   const token = addr("EscrowToken");
-  const m = await treasury.send(token, encodeFunctionData({ abi: tokenAbi, functionName: "mint", args: [treasury.address, max] }));
-  job.steps.push({ step: `Mint ${max} escrow to the treasury`, actor: "demo treasury", ok: true, tx: m.url, gas: m.gas_used });
-  const a = await treasury.send(token, encodeFunctionData({ abi: tokenAbi, functionName: "approve", args: [addr("Bindr"), max] }));
-  job.steps.push({ step: "Approve the Room contract", actor: "demo treasury", ok: true, tx: a.url, gas: a.gas_used });
+  // Each sub-step is recorded on the job, so a retry after a timeout carries on instead of repeating it.
+  if (!job.steps.some((x) => x.step.startsWith("Mint "))) {
+    const m = await treasury.send(token, encodeFunctionData({ abi: tokenAbi, functionName: "mint", args: [treasury.address, max] }));
+    job.steps.push({ step: `Mint ${max} escrow to the treasury`, actor: "demo treasury", ok: true, tx: m.url, gas: m.gas_used });
+  }
+  if (!job.steps.some((x) => x.step === "Approve the Room contract")) {
+    const a = await treasury.send(token, encodeFunctionData({ abi: tokenAbi, functionName: "approve", args: [addr("Bindr"), max] }));
+    job.steps.push({ step: "Approve the Room contract", actor: "demo treasury", ok: true, tx: a.url, gas: a.gas_used });
+  }
 
   const t0 = await treasury.chainTime();
   const cfg = {
