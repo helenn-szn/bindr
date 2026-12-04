@@ -223,10 +223,20 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
                 <span>
                   Answer {String.fromCharCode(65 + i)} <span className="muted">· {name}</span>
                 </span>
-                <span className="mono muted">
-                  {Object.values(run.trialScores ?? {})
-                    .map((s) => s[name])
-                    .join(" / ")}
+                <span className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
+                  {(() => {
+                    const tp = (run as Run & { trialPays?: Record<string, { sats: string; payUrl?: string }> }).trialPays?.[name];
+                    return tp?.payUrl ? (
+                      <a className="pill ok" href={tp.payUrl} target="_blank" rel="noreferrer" title="Paid over x402 with a Tachi payment request">
+                        x402 · {n(tp.sats)} sats ↗
+                      </a>
+                    ) : null;
+                  })()}
+                  <span className="mono muted">
+                    {Object.values(run.trialScores ?? {})
+                      .map((s) => s[name])
+                      .join(" / ")}
+                  </span>
                 </span>
               </summary>
               <p className="small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{text}</p>

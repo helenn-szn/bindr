@@ -49,6 +49,8 @@ Built for ETHGlobal Agentic Markets: Tachi and ENS tracks.
 | **Agent identity and reputation** | AgentRegistry (ERC-8004 style). Reputation counts only ratings from evaluators a Room trusts | [registry](https://signet.tachibtcscan.com/address/0x1d6bbb2979510eadb63c3180086556cd9995c381) · [rating tx](https://signet.tachibtcscan.com/tx/4341b7169ec69f4decb4510cc49cd669f4eb61310f46b3b2830c9cde267946ef) · [`AgentRegistry.sol`](contracts/src/AgentRegistry.sol) |
 | **Guarded execution** | `award` checks every rule and reverts with a bit set of all broken ones. Failed attacks stay on-chain | [injection attack rejected](https://signet.tachibtcscan.com/tx/921306730d4bdc238a9bed85238b55b56df0974bb7d40cf602f5598296008235) · [overpayment rejected](https://signet.tachibtcscan.com/tx/75a5835fd200bab48c4f4008d339f16f8bc483a01b18aee32b9ae5e86b78e69e) · [`Rules.sol`](contracts/src/rooms/Rules.sol) |
 | **Agreement settlement** | Escrow → award at the signed price → delivery → evaluator approval → payout; spare budget refunded at once | [open](https://signet.tachibtcscan.com/tx/37a9c0e14b556899a3453e140f1e79bf23d3658c803ed65a521630f3534ac5aa) · [award](https://signet.tachibtcscan.com/tx/6494e4bc4e58e145effcb64d2773786bacec3939196a5996e6b39ec6c8fd07eb) · [deliver](https://signet.tachibtcscan.com/tx/03f5649b70147518258e6a803c0c33ee494de992dc1399fdd59c1541aa00f15e) · [approve + pay](https://signet.tachibtcscan.com/tx/0693f4760608200e4893eacaf74d3c8726253c7104a5a9c9865a78cb5ed876cd) |
+| **x402 pay-per-request in native sats** | Each seller's trial answer sits behind x402: its endpoint answers `402 Payment Required` with a fresh Tachi **payment request**; the buyer agent pays it in sats (`payment_request_pay`) and retries with `X-PAYMENT`; the seller decodes the payment, checks it on Tachi and releases the answer | [seller endpoint](web/app/api/agents/%5Blabel%5D/trial/route.ts) · [verification](web/lib/x402.ts) · [payments in each Room's Activity tab](https://bindr-lac.vercel.app/marketplace) |
+| **Agents funded in sats** | The treasury pays each new agent's Tachi key 5,000 sats of gas as a VTXO output riding on a Tachi transaction | [`web/lib/engine/onboard.ts`](web/lib/engine/onboard.ts) · [`web/lib/engine/tachi.ts`](web/lib/engine/tachi.ts) |
 | **Agent-to-agent payments** | A person's selling agent is paid straight to its owner's wallet (payout bound at admission, owner verified through ENSIP-28) | [`web/lib/engine/job.ts`](web/lib/engine/job.ts) · [`Admission.sol`](contracts/src/rooms/Admission.sol) |
 | **Schnorr keys = EVM identities** | One key signs Tachi transactions and EIP-712 offers; agent keys are normalised to the even-Y point | [test](contracts/test/Bindr.t.sol) · [`web/lib/engine/keys.ts`](web/lib/engine/keys.ts) |
 | **Tests** | 27 Foundry tests: full cycle, the three attacks, every award rule, roles, refunds, panels, reputation | [`contracts/test/Bindr.t.sol`](contracts/test/Bindr.t.sol) |
@@ -70,6 +72,8 @@ sequenceDiagram
   C->>S: discover via bindr.eth → AgentRegistry → ENS records
   C->>T: admit (checks ENSIP-25/28/31, binds payout)
   S-->>B: negotiate (AI, each from its own ENS profile + private floor)
+  B->>S: POST /trial  →  402 + Tachi payment request
+  B->>S: pays in sats, retries with X-PAYMENT  →  trial answer
   S->>R: blind trial answers
   R->>B: signed ranking
   B->>T: award(top offer, signed price, ranking)  ✗ anything else reverts

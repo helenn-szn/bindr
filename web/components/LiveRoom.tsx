@@ -30,7 +30,7 @@ function headline(j: Job) {
     case "negotiate":
       return `The buyer agent is negotiating (${j.cursor}/${n} providers)…`;
     case "trial":
-      return `Providers are answering a trial task (${j.cursor}/${n})…`;
+      return `Buying trial answers over x402, paid in sats on Tachi (${j.cursor}/${n})…`;
     case "rank":
       return "Evaluators are scoring the offers…";
     case "award":

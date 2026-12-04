@@ -10,7 +10,21 @@ import {
   MAX_GAS_PER_EVM_CALL,
   type EVMReceipt,
 } from "@tachibtc/tachi-sdk-ts";
+import {
+  buildTachiTxPaymentRequest,
+  buildTachiTxPaymentRequestPay,
+  broadcastTachiTx,
+  encodeTachiTx,
+  getAccountNonce,
+  getFeeEstimate,
+  signTachiTx,
+  tachiTxHash,
+  waitForTachiTxCommit,
+} from "@tachibtc/taurus-vault-core";
+import { secp256k1 } from "@noble/curves/secp256k1";
 import { TACHI_RPC, EXPLORER } from "../chain";
+
+export type Ledger = { hash: string; url: string; txHex: string };
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 export type Sent = EVMReceipt & { hash: string; url: string };
@@ -26,6 +40,57 @@ export class TachiKey {
     this.#key = Uint8Array.from(Buffer.from(keyHex.replace(/^0x/, ""), "hex"));
     this.owner = hex(schnorr.getPublicKey(this.#key));
     this.address = evmAddressFromPubKey(this.owner) as `0x${string}`;
+  }
+
+  /** Signer in the shape taurus-vault-core expects (BIP-340 for Tachi ledger txs). */
+  private signer() {
+    const k = this.#key;
+    return {
+      publicKey: Buffer.from(secp256k1.getPublicKey(k, true)),
+      sign: (h: Uint8Array) => Buffer.from(secp256k1.sign(h, k).toCompactRawBytes()),
+      signSchnorr: (h: Uint8Array) => Buffer.from(schnorr.sign(h, k)),
+    };
+  }
+
+  /** Free VTXOs covering `need` sats, largest first. */
+  private async inputs(need: bigint) {
+    const { vtxos } = await this.client.getAddressVtxos(this.owner);
+    const free = vtxos.filter((v) => !v.spent && !v.locked).sort((a, b) => b.amount - a.amount);
+    const out: { vtxoId: Buffer; valueSats: bigint }[] = [];
+    let have = 0n;
+    for (const v of free) {
+      if (have >= need) break;
+      out.push({ vtxoId: Buffer.from(v.id, "hex"), valueSats: BigInt(v.amount) });
+      have += BigInt(v.amount);
+    }
+    if (have < need) throw new Error(`${this.address} has ${have} sats, needs ${need}`);
+    return out;
+  }
+
+  private async ledgerSend(build: (a: { senderXOnly: Buffer; inputs: { vtxoId: Buffer; valueSats: bigint }[]; feeSats: bigint; nonce: bigint }) => Parameters<typeof signTachiTx>[0], amount: bigint): Promise<Ledger> {
+    const est = await getFeeEstimate({ baseUrl: TACHI_RPC });
+    const feeSats = BigInt(Math.max(est.recommendedFeeSats, est.minFeeSats, 1));
+    const senderXOnly = Buffer.from(this.owner, "hex");
+    const nonce = await getAccountNonce(senderXOnly, { baseUrl: TACHI_RPC });
+    const tx = await signTachiTx(build({ senderXOnly, inputs: await this.inputs(amount + feeSats), feeSats, nonce }), this.signer());
+    const hash = Buffer.from(tachiTxHash(tx)).toString("hex");
+    await broadcastTachiTx(tx, { url: `${TACHI_RPC}/tachi_txBroadcastSync` });
+    const st = await waitForTachiTxCommit(hash, { baseUrl: TACHI_RPC, overallTimeoutMs: 90_000 });
+    if (st.code !== 0) throw new Error(`Tachi rejected the transaction: ${st.log}`);
+    return { hash, url: `${EXPLORER}/tx/${hash}`, txHex: Buffer.from(encodeTachiTx(tx)).toString("hex") };
+  }
+
+  /** Opens an on-chain payment request to this key (x402: the seller's side). Its ID is the tx hash. */
+  requestPayment(amountSats: bigint, memo: string) {
+    return this.ledgerSend((a) => buildTachiTxPaymentRequest({ ...a, amountSats, expiryHeight: 0n, memo: memo.slice(0, 200) }), 0n);
+  }
+
+  /** Pays an open payment request in sats (x402: the buyer's side). */
+  payRequest(requestId: string, payeeXOnly: string, amountSats: bigint) {
+    return this.ledgerSend(
+      (a) => buildTachiTxPaymentRequestPay({ ...a, to: Buffer.from(payeeXOnly, "hex"), amountSats, requestId: Buffer.from(requestId, "hex") }),
+      amountSats,
+    );
   }
 
   async sats() {

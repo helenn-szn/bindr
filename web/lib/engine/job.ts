@@ -23,6 +23,7 @@ import { ens } from "../chain";
 import { PAYMENT_PREFERENCE, SEPOLIA_ID, TACHI_ID, getEnsData, ownedAccounts, parse7930List } from "../ensips";
 import { normalize } from "viem/ens";
 import { ROOT, byRole, directory } from "../directory";
+import { NETWORK, SCHEME, encodeHeader, type Requirements } from "../x402";
 import type { Rulebook } from "../rulebook";
 import { DOMAIN, TYPES, type AdmissionMsg, type OfferMsg } from "./eip712";
 import { checks as admissionChecks, discover, profileJson, type Profile } from "./coordinator";
@@ -415,9 +416,62 @@ async function stepNegotiate(job: Job) {
   }
 }
 
+// ---------------------------------------------------------------- x402 trials
+const appUrl = () =>
+  (process.env.BINDR_URL ??
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : process.env.NODE_ENV === "production" ? "https://bindr-lac.vercel.app" : "http://localhost:3000")).replace(/\/$/, "");
+
+type TrialPay = { sats: string; requestId?: string; ticket?: string; requestUrl?: string; payTx?: string; payUrl?: string; receipt?: string };
+
+/**
+ * The buyer agent buys each seller's trial answer over x402: the seller's endpoint answers 402 with a fresh
+ * Tachi payment request, the buyer pays it in sats, retries with X-PAYMENT, and gets the answer once the seller
+ * has verified the payment on Tachi. Progress is saved after each payment, so a retry never pays twice.
+ */
+async function paidTrial(job: Job, p: ProviderProfile): Promise<string> {
+  const url = `${appUrl()}/api/agents/${label(p.name)}/trial`;
+  const body = JSON.stringify({ roomId: job.roomId, task: job.policy.task });
+  const pays = ((job as Job & { trialPays?: Record<string, TrialPay> }).trialPays ??= {});
+  let tp = pays[p.name];
+  if (!tp?.payTx) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+    const j = (await r.json().catch(() => ({}))) as { accepts?: Requirements[]; error?: string };
+    const req = j.accepts?.find((a) => a.scheme === SCHEME && a.network === NETWORK);
+    if (r.status !== 402 || !req) throw new Error(`${p.name} trial endpoint: ${r.status} ${j.error ?? ""}`.trim());
+    const sats = BigInt(req.maxAmountRequired);
+    if (sats > 2_000n) throw new Error(`${p.name} asks ${sats} sats for a trial, over the 2,000 cap`);
+    job.steps.push({ step: `${p.name} answers HTTP 402: ${sats} sats for its trial answer (Tachi payment request)`, actor: p.name, ok: true, tx: req.extra.requestTx });
+    const buyer = agent(label(staffOf(job).buyer)).tachi;
+    const pay = await buyer.payRequest(req.extra.requestId, req.payTo, sats);
+    tp = pays[p.name] = { sats: sats.toString(), requestId: req.extra.requestId, ticket: req.extra.ticket, requestUrl: req.extra.requestTx, payTx: pay.txHex, payUrl: pay.url };
+    job.steps.push({ step: `${staffOf(job).buyer} pays ${sats} sats on Tachi for ${p.name}'s trial (x402)`, actor: staffOf(job).buyer, ok: true, tx: pay.url });
+  }
+  const header = encodeHeader({ x402Version: 1, scheme: SCHEME, network: NETWORK, payload: { requestId: tp.requestId, ticket: tp.ticket, payTx: tp.payTx } });
+  let last = "";
+  for (let i = 0; i < 3; i++) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-PAYMENT": header }, body });
+    const j = (await r.json().catch(() => ({}))) as { answer?: string; error?: string };
+    if (r.ok && j.answer) {
+      tp.receipt = r.headers.get("x-payment-response") ?? undefined;
+      job.steps.push({ step: `${p.name} verifies the payment on Tachi and releases its trial answer`, actor: p.name, ok: true });
+      return j.answer;
+    }
+    last = `${r.status} ${j.error ?? ""}`;
+    await new Promise((res) => setTimeout(res, 4000)); // the payment may still be committing
+  }
+  throw new Error(`${p.name} didn't release its trial after payment: ${last}`);
+}
+
 async function stepTrial(job: Job) {
   const p = job.providers[job.cursor];
-  job.trials[p.name] = await trial(job.policy, p);
+  try {
+    job.trials[p.name] = await paidTrial(job, p);
+  } catch (e) {
+    const paid = (job as Job & { trialPays?: Record<string, TrialPay> }).trialPays?.[p.name]?.payTx;
+    if (paid && job.attempts < 2) throw e; // paid but no answer yet: retry the same payment
+    job.steps.push({ step: `x402 trial with ${p.name} didn't complete (${String((e as Error).message).slice(0, 120)}); scored on an unpaid trial instead`, actor: staffOf(job).buyer, ok: false });
+    job.trials[p.name] = await trial(job.policy, p);
+  }
   job.cursor++;
   if (job.cursor >= job.providers.length) {
     job.stage = "rank";
