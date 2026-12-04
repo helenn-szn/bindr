@@ -1138,3 +1138,22 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
   .tq > .muted:not(.dq-n) { display: none; }
   .tq-head { display: none; }
 }
+.artwork { margin: 14px 0; }
+.artwork-frame { display: grid; place-items: center; padding: 18px; border-radius: 14px; border: 1px solid var(--line-2);
+  background: repeating-conic-gradient(#ffffff 0 25%, #f1f5f9 0 50%) 50% / 20px 20px; }
+.artwork-frame img { max-width: 100%; max-height: 420px; height: auto; }
+.artwork-bar { gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.flowpick { font-size: 15px; padding: 12px 14px; }
+.flowhint { margin: 6px 0 14px; }
+.colorrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.colorchip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 6px 5px 5px; border: 1px solid var(--line-2); border-radius: 99px; background: var(--panel-2); }
+.colorchip input[type=color] { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.colorchip input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.colorchip input[type=color]::-webkit-color-swatch { border: 1px solid rgba(255,255,255,.2); border-radius: 50%; }
+.colorchip button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 4px; }
+.coloradd { padding: 8px 14px; border-radius: 99px; border: 1px dashed var(--line-2); background: none; color: var(--primary); cursor: pointer; font: 500 13px var(--sans); }
+.stylechips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.stylechips button { padding: 7px 14px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); cursor: pointer; font: 400 13px var(--sans); }
+.stylechips button.on { border-color: var(--primary); background: var(--primary-dim); color: var(--primary); }
+.checkline { display: flex; align-items: center; gap: 10px; text-transform: none; letter-spacing: 0; font: 400 14px var(--sans); color: var(--text); cursor: pointer; }
+.checkline input { width: 18px; height: 18px; }

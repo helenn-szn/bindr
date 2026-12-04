@@ -6,6 +6,7 @@ import { rulebook } from "@/lib/rulebook";
 import { roomMessage } from "@/lib/messages";
 import { DATA_SERVICE, validate, type DataSpec } from "@/lib/services/data";
 import { SOFTWARE_SERVICE, validate as validateSoftware, type SoftwareSpec } from "@/lib/services/software";
+import { DESIGN_SERVICE, clean as cleanDesign, validate as validateDesign, type DesignSpec } from "@/lib/services/design";
 
 const created: number[] = [];
 const byIp = new Map<string, number[]>();
@@ -24,14 +25,21 @@ async function handle(req: Request) {
   const notReady = ready();
   if (notReady) return Response.json({ error: notReady }, { status: 503 });
   const body = (await req.json()) as Partial<NewRoom> & { buyerSig?: Hex; issuedAt?: number };
-  const service = body.service === DATA_SERVICE || body.service === SOFTWARE_SERVICE ? body.service : "market-research";
+  const service = body.service === DATA_SERVICE || body.service === SOFTWARE_SERVICE || body.service === DESIGN_SERVICE ? body.service : "market-research";
   let data: DataSpec | undefined;
   let software: SoftwareSpec | undefined;
-  if (service === SOFTWARE_SERVICE) {
+  let design: DesignSpec | undefined;
+  if (service === DESIGN_SERVICE) {
+    design = body.design ? cleanDesign(body.design as DesignSpec) : undefined;
+    const bad = design ? validateDesign(design) : "Describe what you want designed.";
+    if (bad) return Response.json({ error: bad }, { status: 400 });
+  } else if (service === SOFTWARE_SERVICE) {
     const s = body.software as SoftwareSpec | undefined;
     software = s && {
       fn: String(s.fn ?? "").trim(),
       description: String(s.description ?? "").trim(),
+      kind: s.kind === "debug" || s.kind === "api" ? s.kind : "generate",
+      ...(s.kind === "debug" && s.starter ? { starter: String(s.starter).slice(0, 6000) } : {}),
       tests: (Array.isArray(s.tests) ? s.tests : []).slice(0, 12).map((t) => ({ args: Array.isArray(t.args) ? t.args : [], expect: t.expect ?? null, hidden: !!t.hidden })),
     };
     const bad = software ? validateSoftware(software) : "Describe the function and add tests.";
@@ -80,6 +88,7 @@ async function handle(req: Request) {
     service,
     data,
     software,
+    design,
     task: String(body.task ?? ""),
     minPrice: min,
     maxPrice: max,

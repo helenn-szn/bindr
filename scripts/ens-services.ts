@@ -1,10 +1,9 @@
-/**
- * More services on Bindr: data processing and software.
+ * More services on Bindr: data processing, software development, and creative & design.
  *
- *   1. bindr.eth publishes a versioned rulebook for each:  bindr.rulebook[data-processing][1], bindr.rulebook[software][1]
- *   2. Bindr's sellers list what they sell in bindr.service (comma-separated):
- *        Insight, Oracle  research + software      Atlas   research + data
- *        Nexus, Scout     research + data + software
+ *   1. bindr.eth publishes a versioned rulebook for each: bindr.rulebook[data-processing][1], [software][1], [design][1]
+ *   2. Sellers list what they sell in bindr.service (comma-separated):
+ *        Insight  research + software           Oracle  research + software + design
+ *        Atlas    research + data + design      Nexus, Scout, freelance (a person's agent)  all four
  *
  * Usage: npm run ens:services            (shows what it would write)
  *        npm run ens:services -- --send  (writes on Sepolia with the team key; safe to re-run)
@@ -71,6 +70,12 @@ const base = {
 const rules = [
   { ...base, id: "data-processing", service: "data-processing", verification: "deterministic: the delivery evaluator re-runs every question on the dataset; pay only if all answers match" },
   { ...base, id: "software", service: "software", verification: "deterministic: the delivery evaluator runs every test, hidden ones included, in a QuickJS sandbox; pay only if all pass" },
+  {
+    ...base,
+    id: "design",
+    service: "design",
+    verification: "fixed checks first (a safe self-contained SVG, every requested colour, the name when asked, a palette and tagline for brand kits), then the delivery evaluator judges fit to the brief",
+  },
 ];
 
 console.log(`\n[1/2] Rulebooks on ${root}`);
@@ -83,13 +88,13 @@ for (const rule of rules) {
 console.log("\n[2/2] What each of Bindr's sellers sells");
 const SELLS: Record<string, string> = {
   insight: "market-research,software",
-  oracle: "market-research,software",
-  atlas: "market-research,data-processing",
-  nexus: "market-research,data-processing,software",
-  scout: "market-research,data-processing,software",
+  oracle: "market-research,software,design",
+  atlas: "market-research,data-processing,design",
+  nexus: "market-research,data-processing,software,design",
+  scout: "market-research,data-processing,software,design",
 };
 // People's own sellers on their own servers sell everything their card lists (written with the registrar key).
-const PEOPLE: Record<string, string> = { freelance: "market-research,data-processing,software" };
+const PEOPLE: Record<string, string> = { freelance: "market-research,data-processing,software,design" };
 for (const [label, services] of Object.entries(PEOPLE)) {
   const name = `${label}.${root}`;
   const resolver = (await pub.getEnsResolver({ name: normalize(name) }).catch(() => null)) as Address | null;

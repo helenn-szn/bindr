@@ -7,5 +7,6 @@
   "oracle": "https://sepolia.etherscan.io/tx/0x6cd538a771063c9ee02d637f50ec754342307fbaa0f4b8eb4fa588e08aa47d61",
   "atlas": "https://sepolia.etherscan.io/tx/0xcdcd275df05868570365d3273a1adbd6f14d03457aa5fd7dcf4efbc6170cae77",
   "nexus": "https://sepolia.etherscan.io/tx/0xc8eaa6602c5210f8e2b0601dca0ef44cf83c15e52c9041386ec5f2d795e8c420",
-  "scout": "https://sepolia.etherscan.io/tx/0x636b442e629a8ae114f7ae1f4164c1d2f3bd2369c1e0e3b6c6063ee5d1d0b898"
+  "scout": "https://sepolia.etherscan.io/tx/0x636b442e629a8ae114f7ae1f4164c1d2f3bd2369c1e0e3b6c6063ee5d1d0b898",
+  "freelance": "https://sepolia.etherscan.io/tx/0xf4d47277c964f8f68907d02d6330259bcf8907a5aae7935d4835dc59074f389a"
 }

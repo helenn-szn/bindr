@@ -4,7 +4,7 @@ import { keccak256, stringToHex } from "viem";
 
 /** The delivered report: readable, downloadable (.md or PDF) and checked against the hash recorded on Tachi. */
 
-type Block = { kind: "h1" | "h2" | "h3" | "p" | "ol" | "ul" | "code"; lines: string[] };
+type Block = { kind: "h1" | "h2" | "h3" | "p" | "ol" | "ul" | "code"; lines: string[]; lang?: string };
 
 function parse(md: string): Block[] {
   const out: Block[] = [];
@@ -14,14 +14,16 @@ function parse(md: string): Block[] {
     para = [];
   };
   let code: string[] | null = null;
+  let lang = "";
   for (const raw of md.replace(/\r/g, "").split("\n")) {
     const line = raw.trimEnd();
     if (line.startsWith("```")) {
       if (code) {
-        out.push({ kind: "code", lines: [code.join("\n")] });
+        out.push({ kind: "code", lines: [code.join("\n")], lang });
         code = null;
       } else {
         flush();
+        lang = line.slice(3).trim().toLowerCase();
         code = [];
       }
       continue;
@@ -60,13 +62,68 @@ function Inline({ text }: { text: string }) {
 function toHtml(blocks: Block[]) {
   return blocks
     .map((b) =>
-      b.kind === "code"
+      b.kind === "code" && b.lang === "svg"
+        ? `<p><img alt="artwork" style="max-width:100%;border:1px solid #ddd;border-radius:8px" src="${svgUrl(b.lines[0])}"></p>`
+        : b.kind === "code"
         ? `<pre>${esc(b.lines[0])}</pre>`
         : b.kind === "ol" || b.kind === "ul"
         ? `<${b.kind}>${b.lines.map((l) => `<li>${inlineHtml(l)}</li>`).join("")}</${b.kind}>`
         : `<${b.kind}>${inlineHtml(b.lines[0])}</${b.kind}>`,
     )
     .join("\n");
+}
+
+/** An SVG as an image URL: an <img> never runs scripts or loads anything the file links to. */
+const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function savePng(svg: string, name: string) {
+  const img = new Image();
+  img.onload = () => {
+    const vb = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(svg);
+    const w0 = vb ? Number(vb[1]) : img.naturalWidth || 512;
+    const h0 = vb ? Number(vb[2]) : img.naturalHeight || 512;
+    const k = 1600 / Math.max(w0, h0);
+    const c = document.createElement("canvas");
+    c.width = Math.round(w0 * k);
+    c.height = Math.round(h0 * k);
+    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob((b) => b && saveBlob(b, name), "image/png");
+  };
+  img.src = svgUrl(svg);
+}
+
+/** Delivered artwork: shown as an image, downloadable as SVG (editable) or a large PNG. */
+export function Artwork({ svg, name }: { svg: string; name: string }) {
+  const [code, setCode] = useState(false);
+  return (
+    <figure className="artwork">
+      <div className="artwork-frame">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={svgUrl(svg)} alt="Delivered artwork" />
+      </div>
+      <figcaption className="row artwork-bar">
+        <button type="button" className="btn small" onClick={() => saveBlob(new Blob([svg], { type: "image/svg+xml" }), `${name}.svg`)}>
+          Download SVG
+        </button>
+        <button type="button" className="btn small ghost" onClick={() => savePng(svg, `${name}.png`)}>
+          Download PNG
+        </button>
+        <button type="button" className="btn small ghost" onClick={() => setCode((c) => !c)}>
+          {code ? "Hide code" : "View code"}
+        </button>
+      </figcaption>
+      {code && <pre className="reportcode mono">{svg}</pre>}
+    </figure>
+  );
 }
 
 export const reportHash = (report: string) => keccak256(stringToHex(report));
@@ -153,7 +210,9 @@ export function Report({ report, roomId, winner, task, onChainHash }: { report: 
       </div>
       <article className="reportbody">
         {blocks.map((b, i) =>
-          b.kind === "code" ? (
+          b.kind === "code" && b.lang === "svg" ? (
+            <Artwork key={i} svg={b.lines[0]} name={fileName(roomId, winner)} />
+          ) : b.kind === "code" ? (
             <pre key={i} className="reportcode mono">{b.lines[0]}</pre>
           ) : b.kind === "ol" ? (
             <ol key={i}>{b.lines.map((l, j) => <li key={j}><Inline text={l} /></li>)}</ol>

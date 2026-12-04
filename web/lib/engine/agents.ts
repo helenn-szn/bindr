@@ -14,6 +14,7 @@
  */
 import "server-only";
 import { ai } from "./llm";
+import { checkAll, checkSvg, scriptedKit, scriptedSvg, svgFrom, type DesignSpec } from "../services/design";
 import type { Policy } from "./policy";
 
 export interface ProviderProfile {
@@ -272,7 +273,7 @@ export async function evaluateDelivery(report: string, terms: string) {
 }
 
 /** Software: the seller writes the function itself (its own model call), given the description and the visible tests. */
-export async function writeCode(spec: { fn: string; description: string; tests: { args: unknown[]; expect: unknown }[] }, p: { name: string; context?: string }, hidden = 0): Promise<string> {
+export async function writeCode(spec: { fn: string; description: string; tests: { args: unknown[]; expect: unknown }[]; kind?: string; starter?: string }, p: { name: string; context?: string }, hidden = 0): Promise<string> {
   const careless = CARELESS.has(p.name);
   const examples = spec.tests.map((t) => `${spec.fn}(${JSON.stringify(t.args).slice(1, -1)}) === ${JSON.stringify(t.expect)}`).join("\n");
   const r = await ai<{ code: string }>(
@@ -282,6 +283,8 @@ export async function writeCode(spec: { fn: string; description: string; tests: 
         : "Your style: careful. Handle every input the description covers, not just the examples."),
     `Write a plain JavaScript function named ${spec.fn}. No imports, no require, no network, no console output.\n` +
       `What it must do: ${spec.description}\nExamples that must hold:\n${examples}\n` +
+      (spec.starter ? `This is the buyer's current code, which has bugs. Fix it (keep the name ${spec.fn}):\n${spec.starter}\n` : "") +
+      (spec.kind === "api" ? "It is an API endpoint handler: it takes a request object and returns a response object with status and body, exactly as in the examples.\n" : "") +
       (hidden ? `There are also ${hidden} hidden tests checking the same description.\n` : "") +
       'Return {"code": string} with only the function source.',
     700,
@@ -300,5 +303,51 @@ export async function writeCode(spec: { fn: string; description: string; tests: 
     return careless
       ? "function countWords(s) {\n  return s.trim() ? s.trim().split(/ +/).length : 0;\n}"
       : "function countWords(s) {\n  const t = String(s).trim();\n  return t ? t.split(/\\s+/).length : 0;\n}";
+  if (spec.fn === "average") return careless ? "function average(nums) {\n  let total = 0;\n  for (let i = 0; i < nums.length; i++) total += nums[i];\n  return Math.round(total / nums.length * 100) / 100;\n}" : "function average(nums) {\n  if (!nums.length) return 0;\n  const total = nums.reduce((a, b) => a + b, 0);\n  return Math.round((total / nums.length) * 100) / 100;\n}";
+  if (spec.fn === "handle") return careless ? "function handle(req) {\n  if (req.method !== 'POST') return { status: 404, body: { error: 'not found' } };\n  if (!req.body.items) return { status: 400, body: { error: 'items required' } };\n  let t = req.body.items.reduce((s, i) => s + i.price * i.qty, 0);\n  if (req.body.coupon === 'SAVE10') t = t * 0.9;\n  return { status: 200, body: { total: t } };\n}" : "function handle(req) {\n  if (req.method !== 'POST' || req.path !== '/cart/total') return { status: 404, body: { error: 'not found' } };\n  const b = req.body || {};\n  if (!Array.isArray(b.items)) return { status: 400, body: { error: 'items required' } };\n  let t = b.items.reduce((s, i) => s + i.price * i.qty, 0);\n  if (b.coupon === 'SAVE10') t *= 0.9;\n  return { status: 200, body: { total: Math.round(t * 100) / 100 } };\n}";
   return `function ${spec.fn}() {\n  throw new Error("not implemented");\n}`;
+}
+
+/**
+ * Creative & design: the seller draws the artwork as SVG. A careful seller checks its own file against the brief
+ * (colours, name, no outside links) and fixes it once; a careless one reuses its stock template.
+ */
+export async function writeDesign(spec: DesignSpec, p: { name: string; context?: string }): Promise<{ svg: string; tagline?: string; palette?: string[]; fonts?: string }> {
+  if (CARELESS.has(p.name)) return spec.kind === "brand" ? scriptedKit(spec, true) : { svg: scriptedSvg(spec, true) };
+  const want =
+    `Make a ${spec.kind === "brand" ? "brand kit (logo, palette, tagline, fonts)" : spec.kind === "image" ? "vector image" : "logo"} for "${spec.name}".\n` +
+    `Brief: ${spec.brief}\n` +
+    (spec.colors.length ? `Use every one of these exact hex colours in the SVG: ${spec.colors.join(", ")}.\n` : "") +
+    (spec.style ? `Style: ${spec.style}.\n` : "") +
+    (spec.showName && spec.kind !== "image" ? `Write the name "${spec.name}" exactly, in a <text> element.\n` : "") +
+    "Rules: one self-contained SVG with xmlns and a viewBox, under 12 KB; shapes, paths, gradients and <text> only; no <script>, no <foreignObject>, no images, no links or fonts loaded from outside.\n" +
+    (spec.kind === "brand"
+      ? 'Return {"svg": string, "palette": string[] (3-6 hex colours), "tagline": string (under 10 words), "fonts": string}.'
+      : 'Return {"svg": string}.');
+  let fix = "";
+  for (let i = 0; i < 2; i++) {
+    const r = await ai<{ svg?: string; palette?: string[]; tagline?: string; fonts?: string }>(
+      `You are ${p.name}, a seller agent that designs clean, simple vector artwork for pay. ${p.context ?? ""}`,
+      want + fix,
+      2200,
+    );
+    const svg = r?.svg ? svgFrom(String(r.svg)) : null;
+    if (!svg) break;
+    const out = { svg, palette: Array.isArray(r!.palette) ? r!.palette.map(String).slice(0, 6) : undefined, tagline: r!.tagline ? String(r!.tagline).slice(0, 90) : undefined, fonts: r!.fonts ? String(r!.fonts).slice(0, 200) : undefined };
+    const bad = spec.kind === "brand" ? checkAll(`\n## Palette\n${(out.palette ?? []).join("\n")}\nTagline: ${out.tagline ?? ""}\n\`\`\`svg\n${svg}\n\`\`\``, spec) : checkSvg(svg, spec);
+    if (!bad.length) return out;
+    fix = `\nYour last attempt had problems: ${bad.join("; ")}. Fix them.`;
+  }
+  return spec.kind === "brand" ? scriptedKit(spec) : { svg: scriptedSvg(spec) };
+}
+
+/** The delivery evaluator's taste check for design work (the fixed checks run first, without a model). */
+export async function judgeDesign(spec: DesignSpec, svg: string) {
+  const r = await ai<{ approve: boolean; reason: string }>(
+    "You are delivery.bindr.eth, judging delivered vector artwork against a buyer's brief from its SVG source. Approve unless it plainly ignores the brief. " +
+      'Return {"approve": boolean, "reason": string (one sentence)}.',
+    `Brief: ${spec.brief}\nName: ${spec.name}\nKind: ${spec.kind}\n\nSVG:\n${svg.slice(0, 9000)}`,
+    200,
+  );
+  return { approve: r ? r.approve !== false : true, reason: r?.reason ?? "(scripted) the artwork follows the brief" };
 }

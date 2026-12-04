@@ -31,8 +31,9 @@ import { DOMAIN, TYPES, type AdmissionMsg, type OfferMsg } from "./eip712";
 import { checks as admissionChecks, discover, profileJson, type Profile } from "./coordinator";
 import { DEFAULT_POLICY, canonical, hashJson, rank, type Policy, type Scored } from "./policy";
 import { DATA_SERVICE, answersFrom, compare, datasetHash, deliverable, describe, parseCsv, run, type DataSpec } from "../services/data";
+import { DESIGN_SERVICE, KIND_LABEL, checkAll, deliverable as designDeliverable, describe as designDescribe, specHash as designHash, svgFrom, type DesignSpec } from "../services/design";
 import { SOFTWARE_SERVICE, codeFrom, deliverable as softDeliverable, describe as softDescribe, failures, passed, publicSpec, runTests, specHash, type SoftwareSpec } from "../services/software";
-import { CARELESS, writeCode, buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
+import { CARELESS, writeCode, writeDesign, judgeDesign, buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
 
 const bindrAbi = bAbi() as Abi;
 const registryAbi = rAbi() as Abi;
@@ -128,6 +129,9 @@ const specOf = (job: Job): DataSpec | null => (job.policy.data && job.dataCsv ? 
 export const dataTrial = (spec: DataSpec, seller: string) =>
   `Ran the questions on a 12-row sample. ${JSON.stringify(run(spec, { sample: 12, careless: CARELESS.has(seller) }))}`;
 const softOf = (job: Job): SoftwareSpec | null => (job.policy.service === SOFTWARE_SERVICE && job.software ? job.software : null);
+const designOf = (job: Job): DesignSpec | null => (job.policy.service === DESIGN_SERVICE && job.design ? job.design : null);
+/** A design seller's trial: the artwork itself (a brand kit includes its palette and tagline). */
+export const designTrial = async (spec: DesignSpec, p: { name: string; context?: string }) => designDeliverable(spec, await writeDesign(spec, p), p.name);
 /** A software seller's trial: the code itself, written against the visible tests. */
 export const softwareTrial = async (spec: SoftwareSpec, p: { name: string; context?: string }) =>
   "```js\n" + (await writeCode(publicSpec(spec), p, spec.tests.length - publicSpec(spec).tests.length)) + "\n```";
@@ -161,6 +165,8 @@ export interface NewRoom {
   data?: DataSpec;
   /** Software: the function to write and its tests (some hidden from sellers). */
   software?: SoftwareSpec;
+  /** Creative & design: the brief (kind, name, description, colours, style). */
+  design?: DesignSpec;
 }
 
 export const PRIORITIES: Record<NewRoom["priority"], { label: string; weights: Policy["weights"] }> = {
@@ -190,6 +196,8 @@ export interface Job {
   dataCsv?: string;
   /** Software: the full spec, hidden tests included (only its hash is in the policy; sellers never see hidden tests). */
   software?: SoftwareSpec;
+  /** Creative & design: the brief. */
+  design?: DesignSpec;
   awardTx?: string;
   roomId?: string;
   config?: Record<string, string | number>;
@@ -253,10 +261,13 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
         deliveryQuorum: rules.deliveryQuorum,
       }
     : {};
-  const service = input.service === DATA_SERVICE || input.service === SOFTWARE_SERVICE ? input.service : "market-research";
+  const service = input.service === DATA_SERVICE || input.service === SOFTWARE_SERVICE || input.service === DESIGN_SERVICE ? input.service : "market-research";
+  const brief = service === DESIGN_SERVICE ? input.design : undefined;
   const spec = service === DATA_SERVICE ? input.data : undefined;
   const soft = service === SOFTWARE_SERVICE ? input.software : undefined;
-  const task = soft
+  const task = brief
+    ? designDescribe(brief)
+    : soft
     ? softDescribe(soft)
     : spec
     ? `Data processing on ${spec.name} (${parseCsv(spec.csv).rows.length} rows): ${spec.queries.map((q, i) => `${i + 1}) ${describe(q)}`).join("; ")}. Deliver exact answers as JSON.`
@@ -266,7 +277,8 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
     ...fromEns,
     service,
     ...(spec ? { data: { name: spec.name, rows: parseCsv(spec.csv).rows.length, datasetHash: datasetHash(spec.csv), queries: spec.queries } } : {}),
-    ...(soft ? { software: { fn: soft.fn, tests: soft.tests.length, hidden: soft.tests.filter((t) => t.hidden).length, specHash: specHash(soft) } } : {}),
+    ...(brief ? { design: { kind: brief.kind, name: brief.name, colors: brief.colors, showName: brief.showName, specHash: designHash(brief) } } : {}),
+    ...(soft ? { software: { kind: soft.kind ?? "generate", fn: soft.fn, tests: soft.tests.length, hidden: soft.tests.filter((t) => t.hidden).length, specHash: specHash(soft) } } : {}),
     template: rules ? `${rules.id}@${rules.version} (${rules.key} on ${ROOT}) · ${input.priority}` : `built-in default · ${input.priority}`,
     dao: "Bindr user",
     vote: "created on bindr dashboard",
@@ -290,6 +302,7 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
     buyerChoice: input.buyer || undefined,
     dataCsv: spec?.csv,
     software: soft,
+    design: brief,
     startedAt: new Date().toISOString(),
     steps: [],
     providers: [],
@@ -583,7 +596,8 @@ async function paidTrial(job: Job, p: ProviderProfile): Promise<string> {
   const url = p.endpoint ? `${p.endpoint}/api/trial` : `${appUrl()}/api/agents/${label(p.name)}/trial`;
   const spec = specOf(job);
   const sw = softOf(job);
-  const body = JSON.stringify({ roomId: job.roomId, task: job.policy.task, ...(spec ? { data: spec } : {}), ...(sw ? { software: publicSpec(sw), hidden: sw.tests.length - publicSpec(sw).tests.length } : {}) });
+  const ds = designOf(job);
+  const body = JSON.stringify({ roomId: job.roomId, task: job.policy.task, ...(spec ? { data: spec } : {}), ...(ds ? { design: ds } : {}), ...(sw ? { software: publicSpec(sw), hidden: sw.tests.length - publicSpec(sw).tests.length } : {}) });
   const pays = ((job as Job & { trialPays?: Record<string, TrialPay> }).trialPays ??= {});
   let tp = pays[p.name];
   if (!tp?.payTx) {
@@ -641,7 +655,8 @@ async function stepTrial(job: Job) {
       job.steps.push({ step: `x402 trial with ${p.name} didn't complete (${String((e as Error).message).slice(0, 120)}); scored on an unpaid trial instead`, actor: staffOf(job).buyer, ok: false });
       const spec = specOf(job);
       const sw = softOf(job);
-      job.trials[p.name] = sw ? await softwareTrial(sw, p) : spec ? dataTrial(spec, p.name) : await trial(job.policy, p);
+      const ds = designOf(job);
+      job.trials[p.name] = ds ? await designTrial(ds, p) : sw ? await softwareTrial(sw, p) : spec ? dataTrial(spec, p.name) : await trial(job.policy, p);
     }
   }
   job.cursor++;
@@ -669,6 +684,17 @@ async function stepRank(job: Job) {
     );
     perEvaluator = Object.fromEntries(staffOf(job).rankers.map((e) => [e, { ...fit }]));
     job.steps.push({ step: `Evaluators re-ran the 12-row sample: ${Object.entries(fit).map(([n, f]) => `${label(n)} ${f === 100 ? "all correct" : `${(100 - f) / 25} wrong`}`).join(", ")}`, actor: staffOf(job).rankers.join(", "), ok: true });
+  } else if (designOf(job)) {
+    // Design trials are scored on the fixed checks: every problem (a missing colour, no name, an unsafe file) costs 25 points.
+    const ds = designOf(job)!;
+    const bad = Object.fromEntries([...answers].map(([n, a]) => [n, checkAll(a, ds)]));
+    fit = Object.fromEntries(Object.entries(bad).map(([n, b]) => [n, Math.max(10, 100 - 25 * b.length)]));
+    perEvaluator = Object.fromEntries(staffOf(job).rankers.map((e) => [e, { ...fit }]));
+    job.steps.push({
+      step: `Evaluators checked each seller's ${KIND_LABEL[ds.kind].toLowerCase()} against the brief: ${Object.entries(bad).map(([n, b]) => `${label(n)} ${b.length ? b.join(", ") : "passes"}`).join("; ")}`,
+      actor: staffOf(job).rankers.join(", "),
+      ok: true,
+    });
   } else if (softOf(job)) {
     // Software trials are scored by running them: the share of visible tests each seller's code passes, in the sandbox.
     const sw = publicSpec(softOf(job)!);
@@ -793,6 +819,7 @@ async function stepDeliver(job: Job) {
     // The external agent delivers in its own Tachi transaction; Bindr checks the on-chain hash matches its report.
     const xs = specOf(job);
     const xw = softOf(job);
+    const xd = designOf(job);
     const { data: d } = await callAgent<{ report?: string; tx?: string; error?: string }>(
       p.endpoint,
       "deliver",
@@ -801,6 +828,7 @@ async function stepDeliver(job: Job) {
         task: job.policy.task,
         terms: o.terms,
         ...(xs ? { data: xs } : {}),
+        ...(xd ? { design: xd, art: job.trials[top] } : {}),
         ...(xw ? { software: publicSpec(xw), hidden: xw.tests.length - publicSpec(xw).tests.length, code: job.trials[top] } : {}),
       },
       { timeoutMs: 120_000 },
@@ -815,7 +843,12 @@ async function stepDeliver(job: Job) {
   }
   const dspec = specOf(job);
   const dsoft = softOf(job);
-  if (dsoft) {
+  const ddes = designOf(job);
+  if (ddes) {
+    // The winner delivers the artwork it showed in its trial (drawn again only if there was none).
+    const t = job.trials[top];
+    job.report = t && svgFrom(t) ? t : await designTrial(ddes, p);
+  } else if (dsoft) {
     const code = codeFrom(job.trials[top] ?? (await softwareTrial(dsoft, p)));
     const pub = publicSpec(dsoft);
     job.report = softDeliverable(dsoft, code, top, await runTests(code, pub.fn, pub.tests));
@@ -831,7 +864,16 @@ async function stepVerify(job: Job) {
   const vspec = specOf(job);
   let v: { approve: boolean; reason: string };
   const vsoft = softOf(job);
-  if (vsoft) {
+  const vdes = designOf(job);
+  if (vdes) {
+    // Fixed checks first (no model): a safe, well-formed SVG with the buyer's colours and name. Then a taste check.
+    const bad = checkAll(job.report!, vdes);
+    if (bad.length) v = { approve: false, reason: `The ${KIND_LABEL[vdes.kind].toLowerCase()} fails ${bad.length} of the buyer's checks: ${bad.join(" · ")}` };
+    else {
+      const j = await judgeDesign(vdes, svgFrom(job.report!)!);
+      v = { approve: j.approve, reason: `Passes every fixed check (safe self-contained SVG${vdes.colors.length ? ", all requested colours" : ""}${vdes.showName && vdes.kind !== "image" ? ", shows the name" : ""}). ${j.reason}` };
+    }
+  } else if (vsoft) {
     // No model in the loop: every test, hidden ones included, runs in a fresh sandbox; pay only if all pass.
     const res = await runTests(codeFrom(job.report!), vsoft.fn, vsoft.tests);
     const bad = failures(res, vsoft);

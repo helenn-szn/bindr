@@ -12,7 +12,9 @@ export const SOFTWARE_SERVICE = "software";
 export const MAX_CODE = 8_000;
 
 export type Test = { args: unknown[]; expect: unknown; hidden?: boolean };
-export type SoftwareSpec = { fn: string; description: string; tests: Test[] };
+/** generate: write it from scratch · debug: fix the buyer's broken code · api: an endpoint handler (request → response). */
+export type SoftwareKind = "generate" | "debug" | "api";
+export type SoftwareSpec = { fn: string; description: string; tests: Test[]; kind?: SoftwareKind; starter?: string };
 export type TestResult = { i: number; hidden: boolean; pass: boolean; got?: string; error?: string };
 
 const IDENT = /^[A-Za-z_$][\w$]{0,40}$/;
@@ -32,13 +34,18 @@ export function validate(s: SoftwareSpec): string | null {
   if (!s.tests.some((t) => !t.hidden)) return "At least one test must be visible to sellers.";
   for (const t of s.tests) if (!Array.isArray(t.args)) return "Each test's arguments must be a JSON array, like [\"Hello World\"].";
   if (stable(s.tests).length > 6_000) return "The tests are too large.";
+  if (s.kind === "debug" && (!s.starter || s.starter.trim().length < 10)) return "Paste the code that needs fixing.";
+  if (s.starter && s.starter.length > 6_000) return "The code to fix is too long (6,000 characters max).";
   return null;
 }
 
 export const specHash = (s: SoftwareSpec): Hex => keccak256(stringToHex(stable(s)));
 /** What sellers see: hidden tests are removed (only their count is shown). */
 export const publicSpec = (s: SoftwareSpec): SoftwareSpec => ({ ...s, tests: s.tests.filter((t) => !t.hidden) });
-export const describe = (s: SoftwareSpec) => `Write \`${s.fn}\` in JavaScript: ${s.description.trim()} (${s.tests.length} tests, ${s.tests.filter((t) => t.hidden).length} hidden).`;
+export const describe = (s: SoftwareSpec) =>
+  `${s.kind === "debug" ? "Fix the bugs in" : s.kind === "api" ? "Build the API handler" : "Write"} \`${s.fn}\` in JavaScript: ${s.description.trim()} (${s.tests.length} tests, ${s.tests.filter((t) => t.hidden).length} hidden).`;
+/** The function name a pasted piece of code defines, if any. */
+export const fnIn = (code: string) => /function\s+([A-Za-z_$][\w$]*)|(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/.exec(code)?.slice(1).find(Boolean) ?? null;
 
 /** The JavaScript inside the first ```js block (or the whole text if there is none). */
 export function codeFrom(text: string): string {
@@ -138,10 +145,11 @@ export const SAMPLE_SOFTWARE: SoftwareSpec = {
 };
 
 /** Ready-made jobs a non-programmer can pick; each one is a full spec with examples and secret checks. */
-export const SOFTWARE_PRESETS: { id: string; title: string; blurb: string; spec: SoftwareSpec }[] = [
-  { id: "slugify", title: "Web-address maker", blurb: "Turns a title into a clean link, like hello-world", spec: SAMPLE_SOFTWARE },
+export const SOFTWARE_PRESETS: { id: string; kind: SoftwareKind; title: string; blurb: string; spec: SoftwareSpec }[] = [
+  { id: "slugify", kind: "generate", title: "Web-address maker", blurb: "Turns a title into a clean link, like hello-world", spec: SAMPLE_SOFTWARE },
   {
     id: "titleCase",
+    kind: "generate",
     title: "Headline capitalizer",
     blurb: "Capitalizes the first letter of every word",
     spec: {
@@ -159,6 +167,7 @@ export const SOFTWARE_PRESETS: { id: string; title: string; blurb: string; spec:
   },
   {
     id: "countWords",
+    kind: "generate",
     title: "Word counter",
     blurb: "Counts the words in a piece of text",
     spec: {
@@ -171,6 +180,46 @@ export const SOFTWARE_PRESETS: { id: string; title: string; blurb: string; spec:
         { args: ["  lots   of   space  "], expect: 3 },
         { args: ["tabs\tand\nnew lines"], expect: 4, hidden: true },
         { args: ["   "], expect: 0, hidden: true },
+      ],
+    },
+  },
+  {
+    id: "fixAverage",
+    kind: "debug",
+    title: "Average calculator (buggy)",
+    blurb: "Gives wrong answers for empty lists and decimals",
+    spec: {
+      kind: "debug",
+      fn: "average",
+      description: "Return the average of a list of numbers, rounded to 2 decimals. An empty list gives 0.",
+      starter: "function average(nums) {\n  let total = 0;\n  for (let i = 1; i < nums.length; i++) total += nums[i];\n  return Math.round(total / nums.length);\n}",
+      tests: [
+        { args: [[2, 4, 6]], expect: 4 },
+        { args: [[1, 2]], expect: 1.5 },
+        { args: [[]], expect: 0 },
+        { args: [[10]], expect: 10 },
+        { args: [[1, 2, 2]], expect: 1.67, hidden: true },
+        { args: [[-3, 3, 9]], expect: 3, hidden: true },
+      ],
+    },
+  },
+  {
+    id: "cartApi",
+    kind: "api",
+    title: "Checkout total API",
+    blurb: "POST /cart/total adds up items and applies a coupon",
+    spec: {
+      kind: "api",
+      fn: "handle",
+      description:
+        "An API endpoint. POST /cart/total with body {items:[{price, qty}], coupon?} returns {status:200, body:{total}}: the sum of price × qty, minus 10% if the coupon is \"SAVE10\", rounded to 2 decimals. Any other method or path returns {status:404, body:{error:\"not found\"}}. A missing items list returns {status:400, body:{error:\"items required\"}}.",
+      tests: [
+        { args: [{ method: "POST", path: "/cart/total", body: { items: [{ price: 5, qty: 2 }] } }], expect: { status: 200, body: { total: 10 } } },
+        { args: [{ method: "POST", path: "/cart/total", body: { items: [{ price: 20, qty: 1 }], coupon: "SAVE10" } }], expect: { status: 200, body: { total: 18 } } },
+        { args: [{ method: "GET", path: "/cart/total" }], expect: { status: 404, body: { error: "not found" } } },
+        { args: [{ method: "POST", path: "/cart/total", body: {} }], expect: { status: 400, body: { error: "items required" } } },
+        { args: [{ method: "POST", path: "/cart/total", body: { items: [{ price: 1.1, qty: 3 }], coupon: "BOGUS" } }], expect: { status: 200, body: { total: 3.3 } }, hidden: true },
+        { args: [{ method: "POST", path: "/nope", body: { items: [] } }], expect: { status: 404, body: { error: "not found" } }, hidden: true },
       ],
     },
   },

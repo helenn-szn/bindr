@@ -15,7 +15,7 @@ import { ROOT, TACHI_ID } from "./chain";
  *   AGENT_ROLE       "provider" (sells, the default) or "buyer" (buys for its owner)
  *   TARGET           a buyer's target price, as a fraction of a Room's budget (it pushes sellers above it)
  *   MAX_TRIAL_SATS   the most a buyer pays for one trial answer over x402
- *   AGENT_SERVICES   what a seller sells: market-research, data-processing, software (comma-separated; default all)
+ *   AGENT_SERVICES   what a seller sells: market-research, data-processing, software, design (comma-separated; default all)
  *   GROQ_API_KEY     optional: the owner's own model key, used to write code for software Rooms
  */
 const env = (k: string, d?: string) => process.env[k]?.trim() || d;
@@ -42,10 +42,10 @@ export function config() {
     role: (env("AGENT_ROLE", "provider") === "buyer" ? "buyer" : "provider") as "buyer" | "provider",
     target: Number(env("TARGET", "0.65")),
     maxTrialSats: BigInt(env("MAX_TRIAL_SATS", "500")!),
-    services: env("AGENT_SERVICES", "market-research,data-processing,software")!
+    services: env("AGENT_SERVICES", "market-research,data-processing,software,design")!
       .split(",")
       .map((s) => s.trim())
-      .filter((s) => ["market-research", "data-processing", "software"].includes(s)),
+      .filter((s) => ["market-research", "data-processing", "software", "design"].includes(s)),
   };
 }
 export const me = () => {

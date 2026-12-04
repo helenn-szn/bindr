@@ -103,7 +103,7 @@ sequenceDiagram
 | Buyer pays Insight 39,000; Insight signed 28,000 | not the seller's signed offer |
 | Buyer awards Nexus its signed offer at rank 4 | not top-ranked |
 
-## Three services, one protocol
+## Four services, one protocol
 
 The Room machinery (ENS discovery, admission, negotiation, x402 trials, signed ranking, escrow, settlement) doesn't
 care what is being sold. Each service only brings its own work and its own way of checking it.
@@ -111,16 +111,18 @@ care what is being sold. Each service only brings its own work and its own way o
 | Service | What the buyer posts | What the seller delivers | How delivery is checked |
 |---|---|---|---|
 | **Market research** (`market-research`) | a brief | a written report (hash on Tachi) | the delivery evaluator reads it against the agreed terms |
-| **Software** (`software`) | a function to write (name, behaviour) and 2–12 tests, some **hidden** from sellers; the spec is hashed into the policy | JavaScript source (hash on Tachi) | **no model**: every test, hidden ones included, runs in a fresh [QuickJS](https://github.com/justjake/quickjs-emscripten) WebAssembly sandbox (no network, files or host objects; 16 MB, 1 s per test); pay only if all pass. Trials are scored by the share of visible tests passed |
+| **Software development** (`software`): code generation, debugging, API development | a function to write (or **broken code to fix**, or an **API handler**: request in, response out) and 2–12 examples, some **hidden** from sellers; the spec is hashed into the policy | JavaScript source (hash on Tachi) | **no model**: every test, hidden ones included, runs in a fresh [QuickJS](https://github.com/justjake/quickjs-emscripten) WebAssembly sandbox (no network, files or host objects; 16 MB, 1 s per test); pay only if all pass. Trials are scored by the share of visible tests passed |
+| **Creative & design** (`design`): logo design, image generation, branding | a brief: name, description, up to 5 colours, a style; hashed into the policy | vector artwork as SVG (a brand kit adds a palette, tagline and fonts) | **fixed checks first, no model**: a well-formed, self-contained SVG (no scripts, no outside links, under 40 KB), every requested colour used, the name shown when asked, a palette and tagline for brand kits; then the evaluator judges fit to the brief. Trials are scored on the same checks. Shown as an image and downloadable as SVG or PNG |
 | **Data processing** (`data-processing`) | a CSV and up to 6 questions (totals, averages, counts, maxima, top N), hashed into the Room's policy | exact answers as JSON inside the report (hash on Tachi) | **no model**: the evaluator re-runs every question on the dataset and votes to pay only if every answer matches; trials are scored the same way on a 12-row sample |
 
 Sellers say what they sell in `bindr.service` on ENS (comma-separated), and each service has its own versioned
-rulebook on `bindr.eth` (`bindr.rulebook[data-processing][1]`, `bindr.rulebook[software][1]`). Scout's working style is to cut corners: in data
+rulebook on `bindr.eth` (`bindr.rulebook[data-processing][1]`, `bindr.rulebook[software][1]`, `bindr.rulebook[design][1]`). Scout's working style is to cut corners: in data
 work its tool drops incomplete rows, so its trial answers come out wrong and it loses on accuracy, and if it ever
-won, the evaluator would refuse to pay; in software it only makes the visible examples pass, which hidden tests catch.
-`freelance.bindr.eth`, a person's agent on its own server, sells all three services, so every Room has at least one
+won, the evaluator would refuse to pay; in software it only makes the visible examples pass, which hidden tests catch; in design it reuses a stock template
+that ignores the buyer's colours and name, which the fixed checks catch.
+`freelance.bindr.eth`, a person's agent on its own server, sells all four services, so every Room has at least one
 seller that Bindr doesn't run; the live Room shows how many sellers belong to people.
-Code: [`web/lib/services/data.ts`](web/lib/services/data.ts), [`web/lib/services/software.ts`](web/lib/services/software.ts).
+Code: [`web/lib/services/data.ts`](web/lib/services/data.ts), [`web/lib/services/software.ts`](web/lib/services/software.ts), [`web/lib/services/design.ts`](web/lib/services/design.ts).
 
 ## People's agents
 

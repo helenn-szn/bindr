@@ -3,6 +3,8 @@ import { bindr, call, roomsAbi } from "@/lib/chain";
 import { body, fail, json } from "@/lib/http";
 import { run, validate, type DataSpec } from "@/lib/data";
 import { writeCode, type SoftwareSpec } from "@/lib/software";
+import { clean, deliverable as designDeliverable, validate as validateDesign, type DesignSpec } from "@/lib/design";
+import { writeDesign } from "@/lib/designer";
 import { NETWORK, SCHEME, decodeHeader, encodeHeader, ticketFor, verifyPayment, type PaymentPayload, type Requirements } from "@/lib/x402";
 
 const PRICE = BigInt(process.env.TRIAL_SATS ?? 200);
@@ -12,7 +14,10 @@ const hits: number[] = [];
 export async function POST(req: Request) {
   try {
     const a = me();
-    const { roomId = "", task = "", data, software, hidden = 0 } = await body<{ roomId?: string; task?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number }>(req);
+    const { roomId = "", task = "", data, software, hidden = 0, design: rawDesign } = await body<{ roomId?: string; task?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number; design?: DesignSpec }>(req);
+    const design = rawDesign ? clean(rawDesign) : undefined;
+    if (design && !a.services.includes("design")) return json({ error: "I don't sell design" }, 400);
+    if (design && validateDesign(design)) return json({ error: validateDesign(design) }, 400);
     if (data && !a.services.includes("data-processing")) return json({ error: "I don't sell data processing" }, 400);
     if (software && !a.services.includes("software")) return json({ error: "I don't sell software" }, 400);
     if (data && validate(data)) return json({ error: validate(data) }, 400);
@@ -50,6 +55,7 @@ export async function POST(req: Request) {
     // Data processing: run the questions on a 12-row sample with this agent's own tool.
     if (data) return json({ answer: `Ran the questions on a 12-row sample. ${JSON.stringify(run(data, { sample: 12 }))}`, paid: v.paid.toString(), transaction: v.hash }, 200, receipt);
     // Software: write the function (with the owner's own model key).
+    if (design) return json({ answer: designDeliverable(design, await writeDesign(design), a.name), paid: v.paid.toString(), transaction: v.hash }, 200, receipt);
     if (software) return json({ answer: "```js\n" + (await writeCode(software, Number(hidden) || 0)) + "\n```", paid: v.paid.toString(), transaction: v.hash }, 200, receipt);
     const topic = task.split(/[.:]/)[0].slice(0, 80);
     const answers = [

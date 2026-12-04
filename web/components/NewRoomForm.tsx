@@ -8,7 +8,9 @@ import { useWallet } from "./Wallet";
 import { Avatar } from "./Avatar";
 import { DataSpecEditor } from "./DataSpecEditor";
 import { SoftwareSpecEditor } from "./SoftwareSpecEditor";
-import { SAMPLE_SOFTWARE, SOFTWARE_SERVICE, type SoftwareSpec } from "@/lib/services/software";
+import { DesignSpecEditor } from "./DesignSpecEditor";
+import { SOFTWARE_PRESETS, SOFTWARE_SERVICE, type SoftwareKind, type SoftwareSpec } from "@/lib/services/software";
+import { DESIGN_SERVICE, SAMPLE_DESIGN, SAMPLE_IMAGE, type DesignKind, type DesignSpec } from "@/lib/services/design";
 import { DATA_SERVICE, SAMPLE_QUERIES, sampleCsv, type DataSpec } from "@/lib/services/data";
 
 const PRIORITIES = [
@@ -18,11 +20,19 @@ const PRIORITIES = [
   { id: "speed", label: "Fastest", w: { fit: 25, reputation: 20, price: 15, speed: 40 } },
 ] as const;
 export type CrewMember = { label: string; name: string; title: string; availability: string | null; service?: string | null; people?: string | null };
-const SERVICES = [
-  { id: "market-research", label: "Market research", hint: "A written report on a market or topic" },
-  { id: DATA_SERVICE, label: "Spreadsheet answers", hint: "Totals, averages and top lists from your spreadsheet, double-checked" },
-  { id: SOFTWARE_SERVICE, label: "A small tool", hint: "A bit of code that does one job, paid only if it works" },
-] as const;
+/** Every kind of work a Room can buy, grouped for the dropdown. Each maps to a service sellers list on ENS. */
+type Flow = { id: string; group: string; label: string; hint: string; service: string; code?: SoftwareKind; design?: DesignKind };
+const FLOWS: Flow[] = [
+  { id: "research", group: "Research & data", label: "Market research", hint: "A written report on a market or topic, judged against what you asked for.", service: "market-research" },
+  { id: "data", group: "Research & data", label: "Spreadsheet answers", hint: "Totals, averages and top lists from your spreadsheet. Every answer is re-checked before payment.", service: DATA_SERVICE },
+  { id: "code-generate", group: "Software development", label: "Code generation", hint: "A small piece of code that does one job. Paid only if it gets all your examples right.", service: SOFTWARE_SERVICE, code: "generate" },
+  { id: "code-debug", group: "Software development", label: "Debugging", hint: "Paste code that gives wrong answers. Paid only if the fixed code gets every example right.", service: SOFTWARE_SERVICE, code: "debug" },
+  { id: "code-api", group: "Software development", label: "API development", hint: "An API endpoint: requests in, responses out. Paid only if every request gets the right response.", service: SOFTWARE_SERVICE, code: "api" },
+  { id: "design-logo", group: "Creative & design", label: "Logo design", hint: "A logo as a vector file (SVG) in your colours. Downloads as SVG or PNG.", service: DESIGN_SERVICE, design: "logo" },
+  { id: "design-image", group: "Creative & design", label: "Image generation", hint: "An illustration drawn as vector art (SVG) from your description. Downloads as SVG or PNG.", service: DESIGN_SERVICE, design: "image" },
+  { id: "design-brand", group: "Creative & design", label: "Branding", hint: "A brand kit: logo, colour palette, tagline and fonts.", service: DESIGN_SERVICE, design: "brand" },
+];
+const presetFor = (k: SoftwareKind) => SOFTWARE_PRESETS.find((p) => p.kind === k)!.spec;
 
 export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const router = useRouter();
@@ -43,11 +53,26 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       .catch(() => {});
   }, [address]);
   const [task, setTask] = useState("");
-  const [service, setService] = useState<string>("market-research");
+  const [flowId, setFlowId] = useState<string>("research");
+  const flow = FLOWS.find((f) => f.id === flowId)!;
+  const service = flow.service;
+  const [design, setDesign] = useState<DesignSpec>(SAMPLE_DESIGN);
+  const isDesign = service === DESIGN_SERVICE;
+  const pickFlow = (id: string) => {
+    const f = FLOWS.find((x) => x.id === id)!;
+    setFlowId(id);
+    if (f.code && software.kind !== f.code && (software.kind ?? "generate") !== f.code) setSoftware(presetFor(f.code));
+    if (f.design)
+      setDesign((d) => {
+        const untouched = [SAMPLE_DESIGN, SAMPLE_IMAGE].some((x) => x.name === d.name && x.brief === d.brief);
+        if (untouched) return f.design === "image" ? SAMPLE_IMAGE : { ...SAMPLE_DESIGN, kind: f.design! };
+        return { ...d, kind: f.design!, showName: f.design !== "image" };
+      });
+  };
   const [spec, setSpec] = useState<DataSpec>({ name: "sales.csv", csv: sampleCsv(), queries: SAMPLE_QUERIES });
   const isData = service === DATA_SERVICE;
   const isSoftware = service === SOFTWARE_SERVICE;
-  const [software, setSoftware] = useState<SoftwareSpec>(SAMPLE_SOFTWARE);
+  const [software, setSoftware] = useState<SoftwareSpec>(presetFor("generate"));
   const sellers = crew.filter((a) => (a.service ?? "market-research").split(",").map((x) => x.trim()).includes(service));
   const [min, setMin] = useState(10_000);
   const [max, setMax] = useState(40_000);
@@ -70,7 +95,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       const r = await fetch("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ service, ...(isData ? { data: spec } : {}), ...(isSoftware ? { software } : {}), task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined, ...own }),
+        body: JSON.stringify({ service, ...(isData ? { data: spec } : {}), ...(isSoftware ? { software } : {}), ...(isDesign ? { design } : {}), task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined, ...own }),
       });
       const text = await r.text();
       let body: { error?: string; job?: { id: string; policy: { task: string }; startedAt: string }; mac?: string };
@@ -95,17 +120,23 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   return (
     <div className="newgrid">
     <form className="card form" onSubmit={submit}>
-      <label>What are you buying?</label>
-      <div className="svcpick" role="radiogroup">
-        {SERVICES.map((s) => (
-          <button type="button" key={s.id} role="radio" aria-checked={service === s.id} className={service === s.id ? "on" : ""} onClick={() => setService(s.id)}>
-            <b>{s.label}</b>
-            <small>{s.hint}</small>
-          </button>
+      <label htmlFor="flow">What are you buying?</label>
+      <select id="flow" className="flowpick" value={flowId} onChange={(e) => pickFlow(e.target.value)}>
+        {[...new Set(FLOWS.map((f) => f.group))].map((g) => (
+          <optgroup key={g} label={g}>
+            {FLOWS.filter((f) => f.group === g).map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </optgroup>
         ))}
-      </div>
-      {isSoftware ? (
-        <SoftwareSpecEditor spec={software} onChange={setSoftware} />
+      </select>
+      <p className="small muted flowhint">{flow.hint}</p>
+      {isDesign ? (
+        <DesignSpecEditor spec={design} onChange={setDesign} />
+      ) : isSoftware ? (
+        <SoftwareSpecEditor key={flow.code} kind={flow.code!} spec={software} onChange={setSoftware} />
       ) : isData ? (
         <DataSpecEditor spec={spec} onChange={setSpec} />
       ) : (

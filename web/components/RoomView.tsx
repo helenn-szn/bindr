@@ -5,7 +5,8 @@ import { Tabs } from "./Tabs";
 import { AgentName, Avatar } from "./Avatar";
 import { MoneyLine } from "./Progress";
 import { ProofCard, WatchtowerCard } from "./ProofCard";
-import { Report, ReportActions } from "./Report";
+import { Artwork, Report, ReportActions } from "./Report";
+import { svgFrom } from "@/lib/services/design";
 import { PHASES, RoomTimeline, phaseOf } from "./RoomTimeline";
 
 const EXPLORER = "https://signet.tachibtcscan.com";
@@ -277,7 +278,11 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
                   </span>
                 </span>
               </summary>
-              <p className="small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{text}</p>
+              {svgFrom(text) ? (
+                <Artwork svg={svgFrom(text)!} name={`trial-${name.split(".")[0]}`} />
+              ) : (
+                <p className="small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{text}</p>
+              )}
             </details>
           ))}
         </div>

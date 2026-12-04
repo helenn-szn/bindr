@@ -3,19 +3,26 @@ import { me } from "@/lib/agent";
 import { bindr, call, roomsAbi } from "@/lib/chain";
 import { body, fail, json } from "@/lib/http";
 import { deliverable as dataDeliverable, run, validate, type DataSpec } from "@/lib/data";
+import { clean, deliverable as designDeliverable, svgFrom, type DesignSpec } from "@/lib/design";
+import { writeDesign } from "@/lib/designer";
 import { codeFrom, deliverable as codeDeliverable, writeCode, type SoftwareSpec } from "@/lib/software";
 
 /** Delivers the work: writes the report and records its hash on Tachi in its OWN transaction. Only if it won. */
 export async function POST(req: Request) {
   try {
     const a = me();
-    const { roomId = "", task = "", terms = "", data, software, hidden = 0, code } = await body<{ roomId?: string; task?: string; terms?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number; code?: string }>(req);
+    const { roomId = "", task = "", terms = "", data, software, hidden = 0, code, design: rawDesign, art } = await body<{ roomId?: string; task?: string; terms?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number; code?: string; design?: DesignSpec; art?: string }>(req);
+    const design = rawDesign ? clean(rawDesign) : undefined;
     if (data && validate(data)) return json({ error: validate(data) }, 400);
     if (!/^\d+$/.test(roomId)) return json({ error: "Send { roomId, task, terms }" }, 400);
     const { rooms } = await bindr();
     const r = await call<{ status: number; winner: string; deliveryHash: string }>(rooms, roomsAbi, "room", [BigInt(roomId)]);
     if (r.winner.toLowerCase() !== a.account.address.toLowerCase()) return json({ error: "I didn't win this Room" }, 403);
-    const report = data
+    const report = design
+      ? art && svgFrom(art) && art.length < 60_000 && art.includes(`Delivered by ${a.name}.`)
+        ? art // deliver the artwork it showed in its trial
+        : designDeliverable(design, await writeDesign(design), a.name)
+      : data
       ? dataDeliverable(data, run(data), a.name)
       : software
         ? codeDeliverable(software, code ? codeFrom(code) : await writeCode(software, Number(hidden) || 0), a.name) // deliver the code it showed in its trial
