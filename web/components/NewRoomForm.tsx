@@ -32,11 +32,18 @@ export function NewRoomForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined }),
       });
-      const body = await r.json();
+      const text = await r.text();
+      let body: { error?: string; job?: { id: string; policy: { task: string }; startedAt: string }; mac?: string };
+      try {
+        body = JSON.parse(text);
+      } catch {
+        throw new Error(`The server didn't answer properly (${r.status}). Try again in a moment.`);
+      }
       if (!r.ok) throw new Error(body.error ?? "Could not create the Room");
-      saveJob(body.job.id, body);
-      saveMyRoom({ jobId: body.job.id, task: body.job.policy.task, createdAt: body.job.startedAt });
-      router.push(`/rooms/live/${body.job.id}`);
+      const job = body.job!;
+      saveJob(job.id, { job, mac: body.mac! });
+      saveMyRoom({ jobId: job.id, task: job.policy.task, createdAt: job.startedAt });
+      router.push(`/rooms/live/${job.id}`);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

@@ -110,7 +110,11 @@ export function verify(job: Job, mac: string) {
 // ---------------------------------------------------------------- create
 
 export function ready(): string | null {
-  if (!agentKeys()) return "Room creation isn't configured on this deployment (AGENT_KEYS).";
+  try {
+    if (!agentKeys()) return "Room creation isn't configured on this deployment (AGENT_KEYS).";
+  } catch (e) {
+    return (e as Error).message;
+  }
   for (const l of ["treasury", "procurement", "coordinator", "delivery", ...RANKERS, "insight", "oracle", "scout", "nexus", "atlas"]) {
     if (!agentKeys()![l]) return `AGENT_KEYS is missing "${l}".`;
   }

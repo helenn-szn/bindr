@@ -20,8 +20,8 @@ interface Provider {
 }
 
 const clean = (v?: string) => v?.trim().replace(/^["']|["']$/g, "") || undefined;
-env.GROQ_API_KEY = clean(env.GROQ_API_KEY);
-env.GEMINI_API_KEY = clean(env.GEMINI_API_KEY);
+env.GROQ_API_KEY = clean(env.GROQ_API_KEY)?.replace(/^GROQ_API_KEY\s*=\s*/, "");
+env.GEMINI_API_KEY = clean(env.GEMINI_API_KEY)?.replace(/^GEMINI_API_KEY\s*=\s*/, "");
 
 const PROVIDER: Provider | null = env.GROQ_API_KEY
   ? {

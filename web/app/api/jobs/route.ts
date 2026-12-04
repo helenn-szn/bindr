@@ -7,6 +7,14 @@ const GLOBAL_PER_HOUR = Number(process.env.ROOMS_PER_HOUR ?? 8);
 
 /** Creates a new Room job (nothing is sent yet; /api/jobs/step runs it). */
 export async function POST(req: Request) {
+  try {
+    return await handle(req);
+  } catch (e) {
+    return Response.json({ error: String((e as Error).message ?? e).slice(0, 300) }, { status: 500 });
+  }
+}
+
+async function handle(req: Request) {
   const notReady = ready();
   if (notReady) return Response.json({ error: notReady }, { status: 503 });
   const body = (await req.json()) as Partial<NewRoom>;

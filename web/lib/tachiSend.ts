@@ -16,7 +16,7 @@ const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 
 /** Server-side Tachi sender for the sandbox buyer key (SANDBOX_BUYER_KEY). Never sent to the browser. */
 export function sandboxSender() {
-  const raw = process.env.SANDBOX_BUYER_KEY?.trim();
+  const raw = process.env.SANDBOX_BUYER_KEY?.trim().replace(/^SANDBOX_BUYER_KEY\s*=\s*/, "").replace(/^['"]|['"]$/g, "");
   if (!raw) return null;
   const key = Uint8Array.from(Buffer.from(raw.replace(/^0x/, ""), "hex"));
   const client = new TachiClient({ baseUrl: TACHI_RPC });
