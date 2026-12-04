@@ -786,3 +786,7 @@ button.secondary:hover { background: var(--hover); }
 .buyerpick small { font-size: 10.5px; color: var(--muted); }
 .addbuyer { display: inline-flex; align-items: center; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--line-2); font-size: 13px; }
 .form .grid.g2f { margin-top: 14px; }
+.wpick { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; margin: 0 0 4px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); font: 500 13.5px var(--sans); cursor: pointer; text-align: left; }
+.wpick:hover { background: var(--hover); border-color: var(--line-2); }
+.wpick img { border-radius: 6px; }
+.wpick-ph { width: 22px; height: 22px; border-radius: 6px; background: var(--panel-2); }

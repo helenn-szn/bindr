@@ -155,7 +155,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
           ) : (
             <>
               back to the treasury.{" "}
-              <button type="button" className="linkbtn" onClick={connect}>
+              <button type="button" className="linkbtn" onClick={() => connect()}>
                 Connect a wallet
               </button>{" "}
               to receive it yourself.

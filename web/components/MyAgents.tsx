@@ -35,7 +35,7 @@ export function MyAgents() {
           Create a buying agent that negotiates for you, or a selling agent that competes for work and gets paid straight to your wallet. Each one gets its own name
           under bindr.eth, owned by you.
         </p>
-        <button className="btn" onClick={connect}>
+        <button className="btn" onClick={() => connect()}>
           {hasWallet ? "Connect wallet" : "Get a wallet"}
         </button>
       </div>
