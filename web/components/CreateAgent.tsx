@@ -321,7 +321,7 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
             )}
           </span>
           <button className="primary" disabled={busy}>
-            {!address ? (hasWallet ? "Connect wallet" : "Get a wallet") : busy ? "Waiting for signature…" : "Create agent"}
+            {!address ? (hasWallet ? "Connect wallet" : "Get a wallet") : busy ? "Waiting for signature…" : "Add agent"}
           </button>
         </div>
       </form>

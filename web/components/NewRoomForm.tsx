@@ -131,7 +131,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
         ))}
         {address && myBuyers.length === 0 && (
           <Link href="/agents/new?role=buyer" className="addbuyer">
-            + Create your own buying agent
+            + Add your agent
           </Link>
         )}
       </div>
