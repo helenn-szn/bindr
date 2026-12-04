@@ -322,7 +322,7 @@ async function stepAdmit(job: Job) {
       const prefs = parse7930List(prefRaw);
       // Who runs it: Bindr (it holds the registered key), or the agent's own server, whose card must name the registered key.
       let runnable = canSign(label(name), [f.profile.registryAccount, f.profile.registryOwner]);
-      let runDetail = runnable ? "hosted by Bindr" : "no key and no endpoint";
+      let runDetail = runnable ? "hosted runtime" : "no key and no endpoint";
       let endpoint: string | undefined;
       let cardPayout: string | undefined;
       const ep = f.profile.records["bindr.runtime"] === "external" ? safeEndpoint(f.profile.records[ENDPOINT_KEY] ?? "") : null;
@@ -342,7 +342,7 @@ async function stepAdmit(job: Job) {
       const refund = (job.owner ?? agent("treasury").tachi.address).toLowerCase();
       const extra = [
         {
-          rule: "The agent answers as its registered key: hosted by Bindr, or on its own server (bindr-external/1)",
+          rule: "The agent answers as its registered key: on a hosted runtime or its own server (bindr-external/1)",
           pass: runnable,
           detail: runDetail,
         },
@@ -354,7 +354,7 @@ async function stepAdmit(job: Job) {
         {
           rule: "ENSIP-28: a claimed owner wallet signed its consent",
           pass: !claimed || !!owner,
-          detail: claimed ? (owner ? `owner ${owner} (verified)` : `claimed owner ${claimed} has no valid consent`) : "Bindr house agent",
+          detail: claimed ? (owner ? `owner ${owner} (verified)` : `claimed owner ${claimed} has no valid consent`) : "no owner claimed: independent agent",
         },
         {
           rule: "ENSIP-31: the seller accepts this Room's payment asset",
@@ -364,7 +364,7 @@ async function stepAdmit(job: Job) {
         {
           rule: "The seller isn't owned by whoever opened this Room",
           pass: !owner || owner.toLowerCase() !== refund,
-          detail: owner ? `owner ${owner}` : "Bindr house agent",
+          detail: owner ? `owner ${owner}` : "independent agent, no owner",
         },
       ];
       const all = [...f.checks, ...extra];

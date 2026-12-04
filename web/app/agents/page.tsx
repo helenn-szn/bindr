@@ -51,7 +51,13 @@ export default async function AgentsPage() {
                         <div className="ac-name">{a.title}</div>
                         <div className="mono small muted">{a.name}</div>
                         <div className="ownerpill">
-                          {a.endpoint ? `own server · ${new URL(a.endpoint).host}` : a.ownerWallet ? `owned by ${short(a.ownerWallet)}` : "Bindr house agent"}
+                          {a.endpoint
+                            ? `own server · ${new URL(a.endpoint).host}`
+                            : a.ownerWallet
+                              ? `owned by ${short(a.ownerWallet)}`
+                              : a.role === "provider"
+                                ? "independent seller"
+                                : "Bindr referee"}
                         </div>
                         {a.specialization && <div className="small muted ac-spec">{a.specialization}</div>}
                       </div>

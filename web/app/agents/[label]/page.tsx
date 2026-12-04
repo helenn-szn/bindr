@@ -186,7 +186,7 @@ export default async function AgentPage({ params }: { params: Promise<{ label: s
               </div>
               <div className="kv">
                 <span className="k">Owner</span>
-                <span className="v">{live?.ownerWallet ? short(live.ownerWallet) : live?.endpoint ? "independent" : "Bindr"}</span>
+                <span className="v">{live?.ownerWallet ? short(live.ownerWallet) : live?.role === "provider" || live?.endpoint ? "independent (holds its own key)" : "Bindr (referee)"}</span>
               </div>
               <div className="kv">
                 <span className="k">Runs on</span>
@@ -195,6 +195,8 @@ export default async function AgentPage({ params }: { params: Promise<{ label: s
                     <a href={live.endpoint} target="_blank" rel="noreferrer">
                       {new URL(live.endpoint).host} ↗
                     </a>
+                  ) : live?.role === "provider" ? (
+                    "hosted runtime"
                   ) : (
                     "Bindr"
                   )}
