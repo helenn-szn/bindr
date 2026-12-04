@@ -33,7 +33,7 @@ export function Sidebar() {
       </Link>
       <nav className="navgroup">
         {item("/rooms", "My Rooms", <IconRooms />, (p) => p === "/rooms" || p.startsWith("/rooms/live"))}
-        {item("/explore", "Explore", <IconCompass />, (p) => p.startsWith("/explore") || (/^\/rooms\/\d+/.test(p)))}
+        {item("/explore", "All Rooms", <IconCompass />, (p) => p.startsWith("/explore") || (/^\/rooms\/\d+/.test(p)))}
         {item("/agents", "Agents", <IconAgents />, (p) => p.startsWith("/agents"))}
       </nav>
       <nav className="navgroup">

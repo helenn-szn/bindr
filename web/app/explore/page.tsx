@@ -11,11 +11,11 @@ export default async function Explore() {
   const all = await chainRooms().catch(() => []);
   return (
     <>
-      <TopBar crumbs={["Bindr"]} title="Explore" />
+      <TopBar crumbs={["Bindr"]} title="All Rooms" />
       <div className="page">
         <div className="card flush">
           <div className="cardhead">
-            All Rooms on Tachi <span className="pill">{all.length}</span>
+            Every Room on the contract <span className="pill">{all.length}</span>
           </div>
           <table>
             <thead>

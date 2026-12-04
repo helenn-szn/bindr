@@ -83,7 +83,7 @@ export function LiveRoom({ id }: { id: string }) {
   if (state === null)
     return (
       <div className="card empty">
-        This Room wasn&apos;t created in this browser. <Link href="/explore">Find it in Explore</Link>.
+        This Room wasn&apos;t created in this browser. <Link href="/explore">Find it in All Rooms</Link>.
       </div>
     );
 
