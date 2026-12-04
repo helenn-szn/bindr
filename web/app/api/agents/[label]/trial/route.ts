@@ -1,5 +1,7 @@
 import { agent, canSign, unseal } from "@/lib/engine/keys";
 import { trial } from "@/lib/engine/agents";
+import { dataTrial } from "@/lib/engine/job";
+import { validate, type DataSpec } from "@/lib/services/data";
 import { DEFAULT_POLICY } from "@/lib/engine/policy";
 import { STYLES, type Style } from "@/lib/engine/onboard";
 import { directory, findAgent } from "@/lib/directory";
@@ -19,9 +21,9 @@ const hits: number[] = [];
 export async function POST(req: Request, { params }: { params: Promise<{ label: string }> }) {
   try {
     const { label } = await params;
-    const body = (await req.json().catch(() => ({}))) as { roomId?: string; task?: string };
+    const body = (await req.json().catch(() => ({}))) as { roomId?: string; task?: string; data?: DataSpec };
     const roomId = String(body.roomId ?? "");
-    const task = String(body.task ?? "").slice(0, 400);
+    const task = String(body.task ?? "").slice(0, 600);
     if (!/^\d+$/.test(roomId) || task.length < 8) return Response.json({ error: "Send { roomId, task }." }, { status: 400 });
 
     const dir = await directory();
@@ -68,6 +70,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ label: 
       const s = STYLES[(JSON.parse(unseal(sealed) ?? "{}") as { style?: Style }).style as Style];
       if (s) style = { floor: s.floor, open: s.open };
     } catch {}
+    // A data-processing Room sends its dataset and questions: the seller runs them with its own tool.
+    if (body.data) {
+      const bad = validate(body.data);
+      if (bad) return Response.json({ error: bad }, { status: 400 });
+      const answer = dataTrial(body.data, a.name);
+      const receipt = { success: true, transaction: v.hash, network: NETWORK, payer: v.payer };
+      return Response.json({ answer, paid: v.paid.toString(), transaction: v.hash }, { headers: { "X-PAYMENT-RESPONSE": encodeHeader(receipt) } });
+    }
     const answer = await trial({ ...DEFAULT_POLICY, task }, { name: a.name, context: a.context ?? "", specialization: a.specialization ?? "", deliveryHours: a.deliveryHours ?? 12, style });
     const receipt = { success: true, transaction: v.hash, network: NETWORK, payer: v.payer };
     return Response.json({ answer, paid: v.paid.toString(), transaction: v.hash }, { headers: { "X-PAYMENT-RESPONSE": encodeHeader(receipt) } });

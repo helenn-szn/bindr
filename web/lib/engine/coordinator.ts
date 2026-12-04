@@ -171,7 +171,7 @@ export function checks(p: Profile, policy: Policy): Check[] {
     },
     {
       rule: `Offers the Room's service (${policy.service})`,
-      pass: r["bindr.service"] === policy.service,
+      pass: offersService(r["bindr.service"], policy.service),
       detail: `bindr.service = ${r["bindr.service"] ?? "missing"}`,
     },
     {
@@ -192,13 +192,17 @@ export function signAdmission(coordinator: PrivateKeyAccount, a: AdmissionMsg): 
   return coordinator.signTypedData({ domain: DOMAIN, types: TYPES, primaryType: "Admission", message: a });
 }
 
+/** bindr.service may list several services, comma-separated: "market-research,data-processing". */
+export const offersService = (record: string | undefined | null, service: string) =>
+  (record ?? "").split(",").map((x) => x.trim()).includes(service);
+
 /** Discovery: providers in the registry whose ENS records say they offer the policy's service. */
 export async function discover(reader: Tachi, trustedRaters: Address[], policy: Policy) {
   const entries = await registryEntries(reader);
   const ethBlock = (await ens.getBlockNumber()) - 2n;
   const profiles = await Promise.all(entries.map((e) => profile(reader, e, trustedRaters, ethBlock)));
   return profiles
-    .filter((p) => p.records["bindr.role"] === "provider" && p.records["bindr.service"] === policy.service)
+    .filter((p) => p.records["bindr.role"] === "provider" && offersService(p.records["bindr.service"], policy.service))
     .map((p) => ({ profile: p, checks: checks(p, policy) }));
 }
 

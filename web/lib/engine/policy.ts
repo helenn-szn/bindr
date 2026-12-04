@@ -25,7 +25,10 @@ export const DEFAULT_POLICY = {
   deliveryQuorum: 1, // of 1 delivery evaluator
 };
 
-export type Policy = typeof DEFAULT_POLICY;
+/** A data-processing Room also carries its dataset's fingerprint and questions, so they're part of the policy hash. */
+export type Policy = typeof DEFAULT_POLICY & {
+  data?: { name: string; rows: number; datasetHash: string; queries: { id: string; op: string; column?: string; groupBy?: string; n?: number; label?: string }[] };
+};
 
 /** Canonical JSON (sorted keys), so the hash is reproducible from the published policy. */
 export function canonical(v: unknown): string {

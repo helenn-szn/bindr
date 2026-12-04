@@ -34,6 +34,8 @@ export interface NewAgent {
   context: string;
   specialization?: string;
   deliveryHours?: number;
+  /** Services a selling agent offers, written to bindr.service (comma-separated). */
+  services?: string[];
   style: Style;
   owner: Address;
   /** ENSIP-28 consent from the owner's wallet: expiry and EIP-712 signature over Consent{node, 11155111, owner, expiresAt}. */
@@ -119,6 +121,13 @@ export async function createOnboarding(input: NewAgent): Promise<Onboarding | st
       context,
       specialization: String(input.specialization ?? "").trim().slice(0, 160) || undefined,
       deliveryHours: hours,
+      services:
+        input.role === "provider"
+          ? (() => {
+              const s = (Array.isArray(input.services) ? input.services : []).filter((x) => ["market-research", "data-processing"].includes(x));
+              return s.length ? [...new Set(s)] : ["market-research"];
+            })()
+          : undefined,
       style: input.style ?? "balanced",
       owner,
       expiresAt: exp,
@@ -167,7 +176,7 @@ async function records(j: Onboarding): Promise<Rec[]> {
     { kind: "data", key: proofKey(TACHI_ID, j.address), value: encodeProof(agentExp, agentSig), note: "ENSIP-28: the agent key's signed consent" },
   ];
   if (i.role === "provider") {
-    r.push(t("bindr.service", "market-research"));
+    r.push(t("bindr.service", (i.services?.length ? i.services : ["market-research"]).join(",")));
     r.push(t("bindr.delivery-hours", String(i.deliveryHours ?? 12)));
     r.push({ kind: "data", key: PAYMENT_PREFERENCE, value: paymentPreference([interop(TACHI_ID, addr("EscrowToken"))]), note: "ENSIP-31: accepts Room escrow on Tachi" });
   }

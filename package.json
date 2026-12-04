@@ -25,7 +25,8 @@
     "verify": "tsx scripts/verify.ts",
     "ens:registrar": "tsx scripts/ens-registrar.ts",
     "rooms:settle": "tsx scripts/rooms-settle.ts",
-    "ens:avatars": "tsx scripts/ens-avatars.ts"
+    "ens:avatars": "tsx scripts/ens-avatars.ts",
+    "ens:services": "tsx scripts/ens-services.ts"
   },
   "dependencies": {
     "@ensdomains/ensjs": "^5.4.0",

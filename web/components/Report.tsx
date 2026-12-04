@@ -4,7 +4,7 @@ import { keccak256, stringToHex } from "viem";
 
 /** The delivered report: readable, downloadable (.md or PDF) and checked against the hash recorded on Tachi. */
 
-type Block = { kind: "h1" | "h2" | "h3" | "p" | "ol" | "ul"; lines: string[] };
+type Block = { kind: "h1" | "h2" | "h3" | "p" | "ol" | "ul" | "code"; lines: string[] };
 
 function parse(md: string): Block[] {
   const out: Block[] = [];
@@ -13,8 +13,23 @@ function parse(md: string): Block[] {
     if (para.length) out.push({ kind: "p", lines: [para.join(" ")] });
     para = [];
   };
+  let code: string[] | null = null;
   for (const raw of md.replace(/\r/g, "").split("\n")) {
     const line = raw.trimEnd();
+    if (line.startsWith("```")) {
+      if (code) {
+        out.push({ kind: "code", lines: [code.join("\n")] });
+        code = null;
+      } else {
+        flush();
+        code = [];
+      }
+      continue;
+    }
+    if (code) {
+      code.push(raw);
+      continue;
+    }
     const h = /^(#{1,3})\s+(.*)$/.exec(line);
     const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
     const ul = /^\s*[-*•]\s+(.*)$/.exec(line);
@@ -45,7 +60,9 @@ function Inline({ text }: { text: string }) {
 function toHtml(blocks: Block[]) {
   return blocks
     .map((b) =>
-      b.kind === "ol" || b.kind === "ul"
+      b.kind === "code"
+        ? `<pre>${esc(b.lines[0])}</pre>`
+        : b.kind === "ol" || b.kind === "ul"
         ? `<${b.kind}>${b.lines.map((l) => `<li>${inlineHtml(l)}</li>`).join("")}</${b.kind}>`
         : `<${b.kind}>${inlineHtml(b.lines[0])}</${b.kind}>`,
     )
@@ -136,7 +153,9 @@ export function Report({ report, roomId, winner, task, onChainHash }: { report: 
       </div>
       <article className="reportbody">
         {blocks.map((b, i) =>
-          b.kind === "ol" ? (
+          b.kind === "code" ? (
+            <pre key={i} className="reportcode mono">{b.lines[0]}</pre>
+          ) : b.kind === "ol" ? (
             <ol key={i}>{b.lines.map((l, j) => <li key={j}><Inline text={l} /></li>)}</ol>
           ) : b.kind === "ul" ? (
             <ul key={i}>{b.lines.map((l, j) => <li key={j}><Inline text={l} /></li>)}</ul>

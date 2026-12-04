@@ -4,6 +4,7 @@ import { agentKeys } from "@/lib/engine/keys";
 import { directory } from "@/lib/directory";
 import { rulebook } from "@/lib/rulebook";
 import { roomMessage } from "@/lib/messages";
+import { DATA_SERVICE, validate, type DataSpec } from "@/lib/services/data";
 
 const created: number[] = [];
 const byIp = new Map<string, number[]>();
@@ -22,7 +23,14 @@ async function handle(req: Request) {
   const notReady = ready();
   if (notReady) return Response.json({ error: notReady }, { status: 503 });
   const body = (await req.json()) as Partial<NewRoom> & { buyerSig?: Hex; issuedAt?: number };
-  if (!body.task || String(body.task).trim().length < 8) return Response.json({ error: "Describe the task in a sentence or two." }, { status: 400 });
+  const service = body.service === DATA_SERVICE ? DATA_SERVICE : "market-research";
+  let data: DataSpec | undefined;
+  if (service === DATA_SERVICE) {
+    const d = body.data as DataSpec | undefined;
+    data = d && { name: String(d.name ?? "dataset.csv").slice(0, 60), csv: String(d.csv ?? ""), queries: Array.isArray(d.queries) ? d.queries.slice(0, 6) : [] };
+    const bad = data ? validate(data) : "Add a dataset and at least one question.";
+    if (bad) return Response.json({ error: bad }, { status: 400 });
+  } else if (!body.task || String(body.task).trim().length < 8) return Response.json({ error: "Describe the task in a sentence or two." }, { status: 400 });
   const min = Number(body.minPrice), max = Number(body.maxPrice), hours = Number(body.maxDeliveryHours);
   if (!(min > 0 && max > min)) return Response.json({ error: "The maximum budget must be above the minimum." }, { status: 400 });
   if (!(hours >= 1 && hours <= 72)) return Response.json({ error: "Delivery time must be between 1 and 72 hours." }, { status: 400 });
@@ -51,9 +59,11 @@ async function handle(req: Request) {
   mine.push(now);
   byIp.set(ip, mine);
 
-  const rules = await rulebook("market-research");
+  const rules = await rulebook(service);
   const job = createJob({
-    task: String(body.task),
+    service,
+    data,
+    task: String(body.task ?? ""),
     minPrice: min,
     maxPrice: max,
     maxDeliveryHours: hours,

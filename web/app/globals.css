@@ -1086,3 +1086,25 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
 .tl-block { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); }
 .tl-credit { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--primary-dim); color: #cde; }
 .tl-note { margin: 10px 0 0; }
+
+/* New Room: service choice + data-processing spec */
+.svcpick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.svcpick button { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); cursor: pointer; font: inherit; transition: border-color .2s, background .2s; }
+.svcpick button b { font: 600 15px var(--sans); }
+.svcpick button small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.svcpick button.on { border-color: var(--primary); background: var(--primary-dim); }
+.svcpick button.on b { color: var(--primary); }
+.dspec-tools { gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.dspec textarea.mono { font: 12.5px/1.5 var(--mono); }
+.dqs { display: flex; flex-direction: column; gap: 10px; }
+.dq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel-2); }
+.dq select { width: auto; min-width: 0; padding: 7px 10px; font-size: 13.5px; }
+.dq-n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--primary-dim); color: var(--primary); }
+.dq-x { margin-left: auto; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line-2); background: none; color: var(--muted); cursor: pointer; font-size: 16px; }
+.dq-x:hover { color: var(--bad); border-color: var(--bad); }
+.dq-desc { flex-basis: 100%; padding-left: 30px; }
+@media (max-width: 640px) { .svcpick { grid-template-columns: 1fr; } }
+.reportcode { margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); font-size: 12px; white-space: pre-wrap; word-break: break-all; color: #b8c5d6; }
+.form .dspec > label:first-child { margin-top: 26px; }
+.dqs .addbuyer { display: block; width: 100%; text-align: center; padding: 12px; border-radius: 12px; border: 1px dashed var(--line-2); background: transparent; color: var(--primary); font: 500 14px var(--sans); cursor: pointer; }
+.dqs .addbuyer:hover { border-color: var(--primary); background: var(--primary-dim); }

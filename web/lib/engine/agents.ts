@@ -189,6 +189,9 @@ export async function negotiate(POLICY: Policy, providers: ProviderProfile[], ro
   return { offers: out, transcript };
 }
 
+/** Sellers whose working style is to cut corners: in data work their tool drops incomplete rows and truncates decimals. */
+export const CARELESS = new Set(["scout.bindr.eth"]);
+
 /** Each provider answers the same short trial question; evaluators see them anonymised. */
 export async function trial(POLICY: Policy, p: ProviderProfile): Promise<string> {
   const priv = PRIVATE[p.name];

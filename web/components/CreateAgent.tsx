@@ -61,6 +61,8 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
   const [context, setContext] = useState("");
   const [spec, setSpec] = useState("");
   const [hours, setHours] = useState(12);
+  const [services, setServices] = useState<string[]>(["market-research"]);
+  const toggleService = (s: string) => setServices((cur) => (cur.includes(s) ? (cur.length > 1 ? cur.filter((x) => x !== s) : cur) : [...cur, s]));
   const [style, setStyle] = useState<Style>("balanced");
   const [runtime, setRuntime] = useState<"hosted" | "external">("hosted");
   const [endpoint, setEndpoint] = useState("");
@@ -112,7 +114,7 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
       const r = await fetch("/api/agents/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label: clean, role, title, context, specialization: spec, deliveryHours: hours, style, owner: address, expiresAt, consentSig, endpoint: external ? endpoint : undefined }),
+        body: JSON.stringify({ label: clean, role, title, context, specialization: spec, deliveryHours: hours, services: external ? ["market-research"] : services, style, owner: address, expiresAt, consentSig, endpoint: external ? endpoint : undefined }),
       });
       const text = await r.text();
       let body: { error?: string; job?: Job; mac?: string };
@@ -280,6 +282,22 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
           }
         />
 
+        {role === "provider" && !external && (
+          <>
+            <label>What does it sell?</label>
+            <div className="seg" role="group">
+              {[
+                ["market-research", "Market research"],
+                ["data-processing", "Data processing"],
+              ].map(([id, name]) => (
+                <button type="button" key={id} aria-pressed={services.includes(id)} className={services.includes(id) ? "on" : ""} onClick={() => toggleService(id)}>
+                  {services.includes(id) ? "✓ " : ""}
+                  {name}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         {role === "provider" && !external && (
           <div className="grid g2f">
             <div>

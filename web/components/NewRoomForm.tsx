@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { saveJob, saveMyRoom } from "@/lib/local";
 import { useWallet } from "./Wallet";
 import { Avatar } from "./Avatar";
+import { DataSpecEditor } from "./DataSpecEditor";
+import { DATA_SERVICE, SAMPLE_QUERIES, sampleCsv, type DataSpec } from "@/lib/services/data";
 
 const PRIORITIES = [
   { id: "balanced", label: "Balanced", w: { fit: 35, reputation: 30, price: 20, speed: 15 } },
@@ -13,7 +15,11 @@ const PRIORITIES = [
   { id: "price", label: "Lowest price", w: { fit: 25, reputation: 20, price: 45, speed: 10 } },
   { id: "speed", label: "Fastest", w: { fit: 25, reputation: 20, price: 15, speed: 40 } },
 ] as const;
-export type CrewMember = { label: string; name: string; title: string; availability: string | null };
+export type CrewMember = { label: string; name: string; title: string; availability: string | null; service?: string | null };
+const SERVICES = [
+  { id: "market-research", label: "Market research", hint: "A written report, judged by the delivery evaluator" },
+  { id: DATA_SERVICE, label: "Data processing", hint: "Exact answers from your dataset, re-checked before payment" },
+] as const;
 
 export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const router = useRouter();
@@ -34,6 +40,10 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       .catch(() => {});
   }, [address]);
   const [task, setTask] = useState("");
+  const [service, setService] = useState<string>("market-research");
+  const [spec, setSpec] = useState<DataSpec>({ name: "sales.csv", csv: sampleCsv(), queries: SAMPLE_QUERIES });
+  const isData = service === DATA_SERVICE;
+  const sellers = crew.filter((a) => (a.service ?? "market-research").split(",").map((x) => x.trim()).includes(service));
   const [min, setMin] = useState(10_000);
   const [max, setMax] = useState(40_000);
   const [hours, setHours] = useState(12);
@@ -55,7 +65,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       const r = await fetch("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined, ...own }),
+        body: JSON.stringify({ service, ...(isData ? { data: spec } : {}), task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined, ...own }),
       });
       const text = await r.text();
       let body: { error?: string; job?: { id: string; policy: { task: string }; startedAt: string }; mac?: string };
@@ -80,6 +90,19 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   return (
     <div className="newgrid">
     <form className="card form" onSubmit={submit}>
+      <label>What are you buying?</label>
+      <div className="svcpick" role="radiogroup">
+        {SERVICES.map((s) => (
+          <button type="button" key={s.id} role="radio" aria-checked={service === s.id} className={service === s.id ? "on" : ""} onClick={() => setService(s.id)}>
+            <b>{s.label}</b>
+            <small>{s.hint}</small>
+          </button>
+        ))}
+      </div>
+      {isData ? (
+        <DataSpecEditor spec={spec} onChange={setSpec} />
+      ) : (
+      <>
       <label htmlFor="task">What do you need done?</label>
       <textarea
         id="task"
@@ -91,6 +114,8 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
         value={task}
         onChange={(e) => setTask(e.target.value)}
       />
+      </>
+      )}
       <div className="grid g3f">
         <div>
           <label htmlFor="min">Minimum price</label>
@@ -199,8 +224,8 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       <div className="card">
         <span className="cardtitle">Who&apos;ll compete</span>
         <div className="crewlist">
-          {crew.length === 0 && <p className="muted small" style={{ margin: 0 }}>Providers are found on ENS when the Room opens.</p>}
-          {crew.map((a) => (
+          {sellers.length === 0 && <p className="muted small" style={{ margin: 0 }}>Sellers are found on ENS when the Room opens.</p>}
+          {sellers.map((a) => (
             <div key={a.name} className="crewline">
               <Avatar name={a.label} />
               <span>

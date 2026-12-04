@@ -30,7 +30,8 @@ import type { Rulebook } from "../rulebook";
 import { DOMAIN, TYPES, type AdmissionMsg, type OfferMsg } from "./eip712";
 import { checks as admissionChecks, discover, profileJson, type Profile } from "./coordinator";
 import { DEFAULT_POLICY, canonical, hashJson, rank, type Policy, type Scored } from "./policy";
-import { buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
+import { DATA_SERVICE, answersFrom, compare, datasetHash, deliverable, describe, parseCsv, run, type DataSpec } from "../services/data";
+import { CARELESS, buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
 
 const bindrAbi = bAbi() as Abi;
 const registryAbi = rAbi() as Abi;
@@ -120,6 +121,11 @@ const roomInfo = (job: Job) => ({
   maxPrice: job.policy.maxPrice,
   maxDeliveryHours: job.policy.maxDeliveryHours,
 });
+/** The dataset and questions of a data-processing Room, or null for other services. */
+const specOf = (job: Job): DataSpec | null => (job.policy.data && job.dataCsv ? { name: job.policy.data.name, csv: job.dataCsv, queries: job.policy.data.queries as DataSpec["queries"] } : null);
+/** A data seller's trial: its own tool on the first 12 rows, answers as JSON. */
+export const dataTrial = (spec: DataSpec, seller: string) =>
+  `Ran the questions on a 12-row sample. ${JSON.stringify(run(spec, { sample: 12, careless: CARELESS.has(seller) }))}`;
 const signersOf = (job: Job) => staffOf(job).rankers.slice(0, job.policy.rankQuorum ?? 2);
 
 export const STAGES = ["open", "admit", "negotiate", "trial", "rank", "award", "deliver", "verify", "rate", "done"] as const;
@@ -144,6 +150,10 @@ export interface NewRoom {
   owner?: string;
   /** A buying agent the owner's wallet owns (checked with a wallet signature when the Room is created). */
   buyer?: string;
+  /** Which service the Room buys. Default: market research. */
+  service?: string;
+  /** Data processing: the dataset and the questions to answer. */
+  data?: DataSpec;
 }
 
 export const PRIORITIES: Record<NewRoom["priority"], { label: string; weights: Policy["weights"] }> = {
@@ -169,6 +179,8 @@ export interface Job {
   startedAt: string;
   finishedAt?: string;
   buyerFunded?: boolean;
+  /** Data processing: the dataset itself (its hash is in the policy). */
+  dataCsv?: string;
   awardTx?: string;
   roomId?: string;
   config?: Record<string, string | number>;
@@ -232,13 +244,20 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
         deliveryQuorum: rules.deliveryQuorum,
       }
     : {};
+  const service = input.service === DATA_SERVICE ? DATA_SERVICE : "market-research";
+  const spec = service === DATA_SERVICE ? input.data : undefined;
+  const task = spec
+    ? `Data processing on ${spec.name} (${parseCsv(spec.csv).rows.length} rows): ${spec.queries.map((q, i) => `${i + 1}) ${describe(q)}`).join("; ")}. Deliver exact answers as JSON.`
+    : input.task.trim().slice(0, 400) || DEFAULT_POLICY.task;
   const policy: Policy = {
     ...DEFAULT_POLICY,
     ...fromEns,
+    service,
+    ...(spec ? { data: { name: spec.name, rows: parseCsv(spec.csv).rows.length, datasetHash: datasetHash(spec.csv), queries: spec.queries } } : {}),
     template: rules ? `${rules.id}@${rules.version} (${rules.key} on ${ROOT}) · ${input.priority}` : `built-in default · ${input.priority}`,
     dao: "Bindr user",
     vote: "created on bindr dashboard",
-    task: input.task.trim().slice(0, 400) || DEFAULT_POLICY.task,
+    task: task.slice(0, 600),
     minPrice,
     maxPrice,
     maxDeliveryHours: Math.max(1, Math.min(72, Math.round(input.maxDeliveryHours))),
@@ -256,6 +275,7 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
     policyHash: hashJson(policy),
     owner: input.owner && isAddress(input.owner) ? (input.owner as Address) : undefined,
     buyerChoice: input.buyer || undefined,
+    dataCsv: spec?.csv,
     startedAt: new Date().toISOString(),
     steps: [],
     providers: [],
@@ -547,7 +567,8 @@ type TrialPay = { sats: string; requestId?: string; ticket?: string; requestUrl?
  */
 async function paidTrial(job: Job, p: ProviderProfile): Promise<string> {
   const url = p.endpoint ? `${p.endpoint}/api/trial` : `${appUrl()}/api/agents/${label(p.name)}/trial`;
-  const body = JSON.stringify({ roomId: job.roomId, task: job.policy.task });
+  const spec = specOf(job);
+  const body = JSON.stringify({ roomId: job.roomId, task: job.policy.task, ...(spec ? { data: spec } : {}) });
   const pays = ((job as Job & { trialPays?: Record<string, TrialPay> }).trialPays ??= {});
   let tp = pays[p.name];
   if (!tp?.payTx) {
@@ -603,7 +624,8 @@ async function stepTrial(job: Job) {
       job.trials[p.name] = "(no trial answer)";
     } else {
       job.steps.push({ step: `x402 trial with ${p.name} didn't complete (${String((e as Error).message).slice(0, 120)}); scored on an unpaid trial instead`, actor: staffOf(job).buyer, ok: false });
-      job.trials[p.name] = await trial(job.policy, p);
+      const spec = specOf(job);
+      job.trials[p.name] = spec ? dataTrial(spec, p.name) : await trial(job.policy, p);
     }
   }
   job.cursor++;
@@ -615,7 +637,23 @@ async function stepTrial(job: Job) {
 
 async function stepRank(job: Job) {
   const answers = new Map(Object.entries(job.trials));
-  const { fit, perEvaluator } = await scoreTrials(answers, staffOf(job).rankers);
+  const spec = specOf(job);
+  let fit: Record<string, number>, perEvaluator: Record<string, Record<string, number>>;
+  if (spec) {
+    // Data work is scored exactly: each evaluator re-runs the sample and counts the trial's wrong answers.
+    const truth = run(spec, { sample: 12 });
+    fit = Object.fromEntries(
+      [...answers].map(([n, a]) => {
+        let got = null;
+        try {
+          got = JSON.parse(a.slice(a.indexOf("{")));
+        } catch {}
+        return [n, Math.max(20, 100 - 25 * compare(spec, got, truth).length)];
+      }),
+    );
+    perEvaluator = Object.fromEntries(staffOf(job).rankers.map((e) => [e, { ...fit }]));
+    job.steps.push({ step: `Evaluators re-ran the 12-row sample: ${Object.entries(fit).map(([n, f]) => `${label(n)} ${f === 100 ? "all correct" : `${(100 - f) / 25} wrong`}`).join(", ")}`, actor: staffOf(job).rankers.join(", "), ok: true });
+  } else ({ fit, perEvaluator } = await scoreTrials(answers, staffOf(job).rankers));
   job.trialScores = perEvaluator;
   const roomId = BigInt(job.roomId!);
   const expiry = (await agent("treasury").tachi.chainTime()) + 3600n;
@@ -736,7 +774,8 @@ async function stepDeliver(job: Job) {
     job.stage = "verify";
     return;
   }
-  job.report = await writeReport(job.policy, p, o.terms);
+  const dspec = specOf(job);
+  job.report = dspec ? deliverable(dspec, run(dspec, { careless: CARELESS.has(top) }), top) : await writeReport(job.policy, p, o.terms);
   const s = await agent(label(top)).tachi.send(addr("Bindr"), data("deliver", [BigInt(job.roomId!), keccak256(stringToHex(job.report))]));
   job.steps.push({ step: `${top} delivers (report hash on-chain)`, actor: top, ok: true, tx: s.url, gas: s.gas_used });
   job.stage = "verify";
@@ -745,7 +784,15 @@ async function stepDeliver(job: Job) {
 async function stepVerify(job: Job) {
   const top = job.result!.winner;
   const o = job.offers.find((x) => x.name === top)!;
-  const v = await evaluateDelivery(job.report!, o.terms);
+  const vspec = specOf(job);
+  let v: { approve: boolean; reason: string };
+  if (vspec) {
+    // No model in the loop: the evaluator re-runs every question on the dataset and pays only for exact answers.
+    const wrong = compare(vspec, answersFrom(job.report!), run(vspec));
+    v = wrong.length
+      ? { approve: false, reason: `Re-ran ${vspec.queries.length} questions on the dataset; ${wrong.length} don't match. ${wrong.join(" · ")}` }
+      : { approve: true, reason: `Re-ran all ${vspec.queries.length} questions on the dataset (${datasetHash(vspec.csv).slice(0, 10)}…): every answer matches.` };
+  } else v = await evaluateDelivery(job.report!, o.terms);
   job.deliveryVerdict = v;
   const s = await agent(label(staffOf(job).delivery)).tachi.send(addr("Bindr"), data("vote", [BigInt(job.roomId!), v.approve]));
   job.steps.push({

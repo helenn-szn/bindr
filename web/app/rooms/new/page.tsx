@@ -6,7 +6,7 @@ export const revalidate = 60;
 
 export default async function NewRoom() {
   // Who'll compete: every provider registered on Tachi whose ENS records say it's a provider.
-  const crew = byRole(await directory(), "provider").map((a) => ({ label: a.label, name: a.name, title: a.title, availability: a.availability }));
+  const crew = byRole(await directory(), "provider").map((a) => ({ label: a.label, name: a.name, title: a.title, availability: a.availability, service: a.service ?? null }));
   return (
     <>
       <TopBar crumbs={["My Rooms"]} title="New Room" />
