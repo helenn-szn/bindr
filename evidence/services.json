@@ -4,9 +4,10 @@
   "software.rulebook": "https://sepolia.etherscan.io/tx/0x2cff831ead5a72c759e549f556161e22e2aa1fb04355e7408501171b375f7755",
   "software.pointer": "https://sepolia.etherscan.io/tx/0x5bc769156603c7a11bd0a850624b05654f47f047789c99aaa79ea953939af0c4",
   "insight": "https://sepolia.etherscan.io/tx/0xaba57080426344243294ecd036049cd826ebb1ca192b52c5ec4a4c16378a5a57",
-  "oracle": "https://sepolia.etherscan.io/tx/0x6cd538a771063c9ee02d637f50ec754342307fbaa0f4b8eb4fa588e08aa47d61",
-  "atlas": "https://sepolia.etherscan.io/tx/0xcdcd275df05868570365d3273a1adbd6f14d03457aa5fd7dcf4efbc6170cae77",
-  "nexus": "https://sepolia.etherscan.io/tx/0xc8eaa6602c5210f8e2b0601dca0ef44cf83c15e52c9041386ec5f2d795e8c420",
-  "scout": "https://sepolia.etherscan.io/tx/0x636b442e629a8ae114f7ae1f4164c1d2f3bd2369c1e0e3b6c6063ee5d1d0b898",
-  "freelance": "https://sepolia.etherscan.io/tx/0xf4d47277c964f8f68907d02d6330259bcf8907a5aae7935d4835dc59074f389a"
+  "oracle": "https://sepolia.etherscan.io/tx/0x0bfa0e55c34b029c7ebe88331f893bf1c7fe1db2b208c002ad62757090afcc75",
+  "atlas": "https://sepolia.etherscan.io/tx/0x255d7e612b5011119720ad2d1547e35a53365ba3f3f86cba62aaf64dcc267716",
+  "nexus": "https://sepolia.etherscan.io/tx/0x0c01a2da595a28454dbd16fa6c0f2a68dde11ef20f964ca1c367da579b5177ea",
+  "scout": "https://sepolia.etherscan.io/tx/0xd1559742f332860d2499804d93a569a081d96b0eec6a0a029f860e134a54fcdc",
+  "freelance": "https://sepolia.etherscan.io/tx/0x136b004d58cef7e141819aad4a032b5afe97f4c955c716e6ea49cd5475cc1c9e",
+  "design.pointer": "https://sepolia.etherscan.io/tx/0x96a4a010e52460ec65290c8db269b221fb1036123d53bf65701c6ee2658f4ddb"
 }

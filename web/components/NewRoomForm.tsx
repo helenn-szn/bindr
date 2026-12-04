@@ -9,6 +9,7 @@ import { Avatar } from "./Avatar";
 import { DataSpecEditor } from "./DataSpecEditor";
 import { SoftwareSpecEditor } from "./SoftwareSpecEditor";
 import { DesignSpecEditor } from "./DesignSpecEditor";
+import { FlowPicker, type FlowOption } from "./FlowPicker";
 import { SOFTWARE_PRESETS, SOFTWARE_SERVICE, type SoftwareKind, type SoftwareSpec } from "@/lib/services/software";
 import { DESIGN_SERVICE, SAMPLE_DESIGN, SAMPLE_IMAGE, type DesignKind, type DesignSpec } from "@/lib/services/design";
 import { DATA_SERVICE, SAMPLE_QUERIES, sampleCsv, type DataSpec } from "@/lib/services/data";
@@ -21,18 +22,49 @@ const PRIORITIES = [
 ] as const;
 export type CrewMember = { label: string; name: string; title: string; availability: string | null; service?: string | null; people?: string | null };
 /** Every kind of work a Room can buy, grouped for the dropdown. Each maps to a service sellers list on ENS. */
-type Flow = { id: string; group: string; label: string; hint: string; service: string; code?: SoftwareKind; design?: DesignKind };
+type Flow = FlowOption & { service: string; code?: SoftwareKind; design?: DesignKind };
 const FLOWS: Flow[] = [
-  { id: "research", group: "Research & data", label: "Market research", hint: "A written report on a market or topic, judged against what you asked for.", service: "market-research" },
-  { id: "data", group: "Research & data", label: "Spreadsheet answers", hint: "Totals, averages and top lists from your spreadsheet. Every answer is re-checked before payment.", service: DATA_SERVICE },
-  { id: "code-generate", group: "Software development", label: "Code generation", hint: "A small piece of code that does one job. Paid only if it gets all your examples right.", service: SOFTWARE_SERVICE, code: "generate" },
-  { id: "code-debug", group: "Software development", label: "Debugging", hint: "Paste code that gives wrong answers. Paid only if the fixed code gets every example right.", service: SOFTWARE_SERVICE, code: "debug" },
-  { id: "code-api", group: "Software development", label: "API development", hint: "An API endpoint: requests in, responses out. Paid only if every request gets the right response.", service: SOFTWARE_SERVICE, code: "api" },
-  { id: "design-logo", group: "Creative & design", label: "Logo design", hint: "A logo as a vector file (SVG) in your colours. Downloads as SVG or PNG.", service: DESIGN_SERVICE, design: "logo" },
-  { id: "design-image", group: "Creative & design", label: "Image generation", hint: "An illustration drawn as vector art (SVG) from your description. Downloads as SVG or PNG.", service: DESIGN_SERVICE, design: "image" },
-  { id: "design-brand", group: "Creative & design", label: "Branding", hint: "A brand kit: logo, colour palette, tagline and fonts.", service: DESIGN_SERVICE, design: "brand" },
+  { icon: "research", short: "Reports on a market or topic", id: "research", group: "Research & data", label: "Market research", hint: "A written report on a market or topic, judged against what you asked for.", service: "market-research" },
+  { icon: "data", short: "Exact answers from your spreadsheet", id: "data", group: "Research & data", label: "Spreadsheet answers", hint: "Totals, averages and top lists from your spreadsheet. Every answer is re-checked before payment.", service: DATA_SERVICE },
+  { icon: "code", short: "A small tool that does one job", id: "code-generate", group: "Software development", label: "Code generation", hint: "A small piece of code that does one job. Paid only if it gets all your examples right.", service: SOFTWARE_SERVICE, code: "generate" },
+  { icon: "debug", short: "Fix code that gives wrong answers", id: "code-debug", group: "Software development", label: "Debugging", hint: "Paste code that gives wrong answers. Paid only if the fixed code gets every example right.", service: SOFTWARE_SERVICE, code: "debug" },
+  { icon: "api", short: "An endpoint: requests in, responses out", id: "code-api", group: "Software development", label: "API development", hint: "An API endpoint: requests in, responses out. Paid only if every request gets the right response.", service: SOFTWARE_SERVICE, code: "api" },
+  { icon: "logo", short: "A logo in your colours", id: "design-logo", group: "Creative & design", label: "Logo design", hint: "A logo as a vector file (SVG) in your colours. Downloads as SVG or PNG.", service: DESIGN_SERVICE, design: "logo" },
+  { icon: "image", short: "An illustration from your description", id: "design-image", group: "Creative & design", label: "Image generation", hint: "An illustration drawn as vector art (SVG) from your description. Downloads as SVG or PNG.", service: DESIGN_SERVICE, design: "image" },
+  { icon: "brand", short: "Logo, palette, tagline and fonts", id: "design-brand", group: "Creative & design", label: "Branding", hint: "A brand kit: logo, colour palette, tagline and fonts.", service: DESIGN_SERVICE, design: "brand" },
 ];
 const presetFor = (k: SoftwareKind) => SOFTWARE_PRESETS.find((p) => p.kind === k)!.spec;
+
+/** Prices are bitcoin, paid in sats on Tachi (1 BTC = 100,000,000 sats). The buyer can type in either unit. */
+type Unit = "sats" | "BTC";
+const SATS = 100_000_000;
+const fmtBtc = (sats: number) => (sats / SATS).toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
+function MoneyInput({ id, sats, unit, onChange }: { id: string; sats: number; unit: Unit; onChange: (sats: number) => void }) {
+  const [text, setText] = useState(unit === "sats" ? String(sats) : fmtBtc(sats));
+  useEffect(() => setText(unit === "sats" ? String(sats) : fmtBtc(sats)), [unit]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <div className="money">
+        <span className="money-sym" aria-hidden>
+          ₿
+        </span>
+        <input
+          id={id}
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            const t = e.target.value.replace(/[^\d.]/g, "");
+            setText(t);
+            const n = Number(t);
+            if (Number.isFinite(n)) onChange(unit === "sats" ? Math.round(n) : Math.round(n * SATS));
+          }}
+        />
+        <span className="money-unit">{unit}</span>
+      </div>
+      <span className="money-alt">{unit === "sats" ? `= ${fmtBtc(sats)} BTC` : `= ${sats.toLocaleString()} sats`}</span>
+    </>
+  );
+}
 
 export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const router = useRouter();
@@ -77,6 +109,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const [min, setMin] = useState(10_000);
   const [max, setMax] = useState(40_000);
   const [hours, setHours] = useState(12);
+  const [unit, setUnit] = useState<Unit>("sats");
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]["id"]>("balanced");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,17 +154,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
     <div className="newgrid">
     <form className="card form" onSubmit={submit}>
       <label htmlFor="flow">What are you buying?</label>
-      <select id="flow" className="flowpick" value={flowId} onChange={(e) => pickFlow(e.target.value)}>
-        {[...new Set(FLOWS.map((f) => f.group))].map((g) => (
-          <optgroup key={g} label={g}>
-            {FLOWS.filter((f) => f.group === g).map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.label}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
+      <FlowPicker options={FLOWS} value={flowId} onChange={pickFlow} />
       <p className="small muted flowhint">{flow.hint}</p>
       {isDesign ? (
         <DesignSpecEditor spec={design} onChange={setDesign} />
@@ -154,14 +177,24 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       />
       </>
       )}
+      <div className="pricehead">
+        <span className="pricehead-t">Budget</span>
+        <div className="unitseg" role="group" aria-label="Show prices in">
+          {(["sats", "BTC"] as const).map((u) => (
+            <button type="button" key={u} className={unit === u ? "on" : ""} aria-pressed={unit === u} onClick={() => setUnit(u)}>
+              {u}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="grid g3f">
         <div>
           <label htmlFor="min">Minimum price</label>
-          <input id="min" type="number" inputMode="numeric" min={1000} step={1000} value={min} onChange={(e) => setMin(Number(e.target.value))} />
+          <MoneyInput id="min" sats={min} unit={unit} onChange={setMin} />
         </div>
         <div>
-          <label htmlFor="max">Maximum price (locked in escrow)</label>
-          <input id="max" type="number" inputMode="numeric" min={2000} step={1000} value={max} onChange={(e) => setMax(Number(e.target.value))} />
+          <label htmlFor="max">Maximum price</label>
+          <MoneyInput id="max" sats={max} unit={unit} onChange={setMax} />
         </div>
         <div>
           <label htmlFor="hours">Deliver within</label>
