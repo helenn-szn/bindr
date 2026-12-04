@@ -1069,3 +1069,10 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
 /* My Agents: cards fill their column, so the two groups sit next to each other */
 .mygroups { max-width: 1120px; }
 .mygroups .agentgrid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+
+/* Forms: room to breathe between fields */
+.form label { margin: 26px 0 10px; }
+.form label:first-child { margin-top: 0; }
+.form > .grid, .form .grid.g2f, .form .grid.g3f { margin-top: 26px; column-gap: 20px; row-gap: 22px; }
+.form .grid > div > label:first-child { margin-top: 0; }
+@media (max-width: 640px) { .form label { margin-top: 22px; } .form > .grid { margin-top: 22px; } }
