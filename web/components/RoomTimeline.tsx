@@ -19,7 +19,8 @@ export function milestones(run: Run): Mile[] {
   const award = find(s, /^Award /);
   const deliver = find(s, /\bdelivers\b/);
   const settle = find(s, /Room pays|Room refunds|refunds .* to/);
-  const negotiated = (run.negotiation?.length ?? 0) > 0;
+  // Done once the negotiation step is logged (live Rooms), or once anything after it happened (older records).
+  const negotiated = !!find(s, /negotiated with/) || ((run.negotiation?.length ?? 0) > 0 && !!(ranked || award || pays.length));
   const m: Mile[] = [
     { key: "open", label: "Budget locked", sub: open ? `${n(run.policy.maxPrice)} in escrow` : undefined, tx: open?.tx, state: open ? "done" : "todo" },
     { key: "admit", label: "Sellers verified", sub: admitted.length ? `${admitted.length} admitted via ENS` : undefined, tx: admitted[0]?.tx, state: admitted.length ? "done" : "todo" },

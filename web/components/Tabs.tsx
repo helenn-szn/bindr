@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 
-export function Tabs({ tabs }: { tabs: { id: string; label: string; count?: number; content: React.ReactNode }[] }) {
-  const [active, setActive] = useState(tabs[0].id);
+export function Tabs({ tabs, initial }: { tabs: { id: string; label: string; count?: number; content: React.ReactNode }[]; initial?: string }) {
+  const [active, setActive] = useState(initial && tabs.some((t) => t.id === initial) ? initial : tabs[0].id);
   useEffect(() => {
     // Links like href="#delivery" switch tabs, on load and later.
     const sync = () => {

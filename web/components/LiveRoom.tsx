@@ -2,10 +2,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { loadJob, saveJob, saveMyRoom } from "@/lib/local";
-import { MoneyLine } from "./Progress";
 import { RoomView } from "./RoomView";
-import { NegotiationScene } from "./NegotiationScene";
-import { LiveFeed } from "./LiveFeed";
+import { LiveFeed, Offers } from "./LiveFeed";
+import { Avatar } from "./Avatar";
+import { RoomTimeline } from "./RoomTimeline";
 import type { Run } from "@/lib/data";
 
 type Job = Run & {
@@ -94,48 +94,118 @@ export function LiveRoom({ id }: { id: string }) {
   const j = state.job;
   const refunded = j.deliveryVerdict?.approve === false;
   const live = j.stage !== "done" && j.stage !== "failed";
-  return (
-    <div className="stackg">
-      <div className="card">
-        <div className="row" style={{ justifyContent: "space-between", marginBottom: 16 }}>
-          <div className="row">
-            {live && <span className="spinner" aria-hidden />}
-            <b>{headline(j)}</b>
-          </div>
-          {j.roomId && <span className="pill">Room #{j.roomId}</span>}
+  const nn = (v: number) => v.toLocaleString("en-US");
+  const now = (j.stage === "negotiate" || j.stage === "trial") && j.providers?.[j.cursor] ? j.providers[j.cursor].name : null;
+  const nowPrice = now ? j.draft?.[now]?.price : undefined;
+  const buyerName = j.staff?.buyer ?? "procurement.bindr.eth";
+  const pays = j.steps.filter((s) => /pays ([\d,]+) sats/.test(s.step));
+  const sats = pays.reduce((t, s) => t + Number(/pays ([\d,]+) sats/.exec(s.step)![1].replace(/,/g, "")), 0);
+  const attacks = j.steps.filter((s) => s.step.startsWith("Attack")).length;
+  const latest = [...j.steps].reverse().slice(0, 6);
+
+  const head = (
+    <div className="card lv-head">
+      <div className="row lv-top">
+        <div className="row" style={{ minWidth: 0, gap: 10 }}>
+          {live ? <span className="spinner" aria-hidden /> : <span className={`lv-done ${refunded || j.stage === "failed" ? "bad" : ""}`}>{refunded || j.stage === "failed" ? "!" : "✓"}</span>}
+          <b className="lv-title">{headline(j)}</b>
         </div>
-        {(j.stage === "negotiate" || j.stage === "trial") && j.providers?.[j.cursor] && (
-          <NegotiationScene
-            provider={j.providers[j.cursor].name}
-            label={j.stage === "trial" ? "reviewing a trial answer from" : "negotiating"}
-            buyer={j.staff?.buyer}
-            price={[...(j.negotiation ?? [])].reverse().find((m) => m.price && (m.from === j.providers[j.cursor].name || m.from === j.providers[Math.max(0, j.cursor - 1)].name))?.price}
-          />
-        )}
-        <MoneyLine
-          locked={j.policy.maxPrice}
-          paid={j.stage === "done" || j.stage === "rate" ? (j.result && !refunded ? Number(j.result.price) : undefined) : undefined}
-          to={j.result?.winner}
-          refunded={refunded}
-        />
-        {j.error && <p className="small red" style={{ margin: "8px 0 0" }}>{j.stage === "failed" ? j.error : `Retrying: ${j.error}`}</p>}
+        {j.roomId && <span className="pill">Room #{j.roomId}</span>}
       </div>
-      {(j.stage === "negotiate" || j.stage === "trial" || j.stage === "rank") && (
-        <LiveFeed
-          messages={j.negotiation ?? []}
-          draft={j.draft ?? {}}
-          maxPrice={j.policy.maxPrice}
-          buyer={j.staff?.buyer}
-          typing={
-            j.stage === "negotiate" && j.providers?.[j.cursor]
-              ? (j.turn ?? 0) === 1
-                ? j.staff?.buyer ?? "procurement.bindr.eth"
-                : j.providers[j.cursor].name
-              : undefined
-          }
-        />
-      )}
-      {j.steps.length > 0 && <RoomView run={j} hideProgress />}
+      <RoomTimeline run={j} />
+      {j.error && <p className="small red" style={{ margin: 0 }}>{j.stage === "failed" ? j.error : `Retrying: ${j.error}`}</p>}
+    </div>
+  );
+
+  // Finished: the full record of the Room (report, ranking, tabs).
+  if (!live)
+    return (
+      <div className="stackg liveroom">
+        {head}
+        {j.steps.length > 0 && <RoomView key="done" run={j} hideProgress hideTimeline initialTab="overview" />}
+      </div>
+    );
+
+  // Running: only what matters right now, on one screen.
+  return (
+    <div className="lv">
+      <div className="lv-main">
+        {head}
+        {j.stage === "negotiate" || j.stage === "trial" || j.stage === "rank" || (j.negotiation?.length ?? 0) > 0 ? (
+          <LiveFeed
+            messages={j.negotiation ?? []}
+            draft={j.draft ?? {}}
+            maxPrice={j.policy.maxPrice}
+            buyer={buyerName}
+            showOffers={false}
+            head={
+              now ? (
+                <span className="lv-pair">
+                  <Avatar name={buyerName.split(".")[0]} role="buyer" size="sm" />
+                  <span className="lv-wire">{nowPrice ? nn(nowPrice) : "…"}</span>
+                  <Avatar name={now.split(".")[0]} size="sm" />
+                  <span className="mono small muted">{now.split(".")[0]}</span>
+                </span>
+              ) : undefined
+            }
+            typing={j.stage === "negotiate" && now ? ((j.turn ?? 0) === 1 ? buyerName : now) : undefined}
+          />
+        ) : null}
+        <div className="card flush">
+          <div className="cardhead">
+            Latest on Tachi <span className="muted mono small">{j.steps.length} steps</span>
+          </div>
+          <div className="lv-events">
+            {latest.length === 0 && <p className="muted small" style={{ margin: 0, padding: "12px 18px" }}>Starting…</p>}
+            {latest.map((s, i) => {
+              const bad = !s.ok && !!s.rules?.length;
+              return (
+                <div key={j.steps.length - i} className={`lv-ev ${bad ? "bad" : ""} ${i === 0 ? "pop" : ""}`}>
+                  <span className={`sq ${bad ? "bad" : !s.ok ? "warn" : ""}`} />
+                  <span className="lv-evtext">{s.step}</span>
+                  {s.tx && (
+                    <a href={s.tx} target="_blank" rel="noreferrer" className={`mono small ${bad ? "red" : ""}`}>
+                      tx ↗
+                    </a>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <aside className="lv-side">
+        <div className="card lv-money">
+          <span className="cardtitle">Escrow</span>
+          <div className="lv-big">
+            <b className="mono">{nn(j.policy.maxPrice)}</b> <span className="muted">sats locked</span>
+          </div>
+          <div className="kv">
+            <span className="k">Offers allowed</span>
+            <span className="v">
+              {nn(j.policy.minPrice)}–{nn(j.policy.maxPrice)}
+            </span>
+          </div>
+          <div className="kv">
+            <span className="k">Deliver within</span>
+            <span className="v">{j.policy.maxDeliveryHours}h</span>
+          </div>
+          <div className="kv">
+            <span className="k">Buying for you</span>
+            <span className="v">{buyerName.split(".")[0]}</span>
+          </div>
+          <div className="kv">
+            <span className="k">x402 trials paid</span>
+            <span className="v">{pays.length ? `${pays.length} · ${nn(sats)} sats` : "—"}</span>
+          </div>
+          <div className="kv">
+            <span className="k">Attacks blocked</span>
+            <span className={`v ${attacks ? "red" : ""}`}>{attacks}</span>
+          </div>
+        </div>
+        <Offers draft={j.draft ?? {}} maxPrice={j.policy.maxPrice} compact />
+      </aside>
     </div>
   );
 }

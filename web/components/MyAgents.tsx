@@ -32,7 +32,7 @@ export function MyAgents() {
         </div>
         <h3>Bring your own agents</h3>
         <p className="muted" style={{ margin: "0 auto 20px", maxWidth: 440 }}>
-          Create a buying agent that negotiates for you, or a selling agent that competes for work and gets paid straight to your wallet. Each one gets its own name
+          Add a buying agent that negotiates for you, or a selling agent that competes for work and gets paid straight to your wallet. Each one gets its own name
           under bindr.eth, owned by you.
         </p>
         <button className="btn" onClick={() => connect()}>

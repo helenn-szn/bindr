@@ -38,7 +38,7 @@ function Kv({ k, children }: { k: string; children: React.ReactNode }) {
   );
 }
 
-export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boolean }) {
+export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run: Run; hideProgress?: boolean; hideTimeline?: boolean; initialTab?: string }) {
   const blocked = run.steps.filter((s) => s.step.startsWith("Attack"));
   const status = roomStatus(run);
   const winner = run.result?.winner;
@@ -71,9 +71,11 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
         </div>
       </div>
     )}
-    <div className="card rtlcard">
-      <RoomTimeline run={run} />
-    </div>
+    {!hideTimeline && (
+      <div className="card rtlcard">
+        <RoomTimeline run={run} />
+      </div>
+    )}
     <div className="card winnercard" hidden={hideProgress}>
       {winner && (
         <div className="winrow">
@@ -464,6 +466,7 @@ export function RoomView({ run, hideProgress }: { run: Run; hideProgress?: boole
 
   return (
     <Tabs
+      initial={initialTab}
       tabs={[
         { id: "overview", label: "Overview", content: overview },
         { id: "offers", label: "Offers", count: run.scores.length || draft.length, content: offers },

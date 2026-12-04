@@ -11,12 +11,18 @@ export function LiveFeed({
   typing,
   maxPrice,
   buyer = "procurement.bindr.eth",
+  showOffers = true,
+  head,
 }: {
   messages: Msg[];
   draft: Record<string, { price: number; hours: number; terms: string }>;
   typing?: string;
   maxPrice: number;
   buyer?: string;
+  /** false: just the conversation (the offers sit elsewhere, e.g. a side column). */
+  showOffers?: boolean;
+  /** Extra content for the conversation's header, e.g. who is talking to whom right now. */
+  head?: React.ReactNode;
 }) {
   const BUYER = buyer;
   const box = useRef<HTMLDivElement>(null);
@@ -27,10 +33,10 @@ export function LiveFeed({
 
   const offers = Object.entries(draft);
   return (
-    <div className="livegrid">
+    <div className={showOffers ? "livegrid" : ""}>
       <div className="card flush">
         <div className="cardhead">
-          Conversation <span className="muted mono small">{messages.length} messages</span>
+          Conversation {head ?? <span className="muted mono small">{messages.length} messages</span>}
         </div>
         <div className="feed" ref={box}>
           {messages.length === 0 && !typing && <p className="muted small" style={{ margin: 0 }}>Waiting for the first offer…</p>}
@@ -58,6 +64,15 @@ export function LiveFeed({
           )}
         </div>
       </div>
+      {showOffers && <Offers draft={draft} maxPrice={maxPrice} />}
+    </div>
+  );
+}
+
+/** Offers on the table so far, cheapest first. */
+export function Offers({ draft, maxPrice, compact }: { draft: Record<string, { price: number; hours: number; terms: string }>; maxPrice: number; compact?: boolean }) {
+  const offers = Object.entries(draft).sort((a, b) => a[1].price - b[1].price);
+  return (
       <div className="card flush">
         <div className="cardhead">
           Offers so far <span className="muted mono small">budget {n(maxPrice)}</span>
@@ -84,8 +99,7 @@ export function LiveFeed({
             </tbody>
           </table>
         )}
-        <div className="foot">Unsigned until ranking. Evaluators score them after the trial task.</div>
+        {!compact && <div className="foot">Unsigned until ranking. Evaluators score them after the trial task.</div>}
       </div>
-    </div>
   );
 }
