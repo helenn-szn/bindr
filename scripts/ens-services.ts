@@ -1,3 +1,4 @@
+/**
  * More services on Bindr: data processing, software development, and creative & design.
  *
  *   1. bindr.eth publishes a versioned rulebook for each: bindr.rulebook[data-processing][1], [software][1], [design][1]
