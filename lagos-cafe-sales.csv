@@ -1,0 +1,141 @@
+date,store,category,items_sold,revenue_ngn,staff_on_shift
+2026-11-01,Ikeja,Sandwiches,17,69989,2
+2026-11-01,Lekki,Coffee,60,173820,2
+2026-11-01,Yaba,Sandwiches,45,123165,6
+2026-11-01,Surulere,Pastries,10,10760,5
+2026-11-01,Victoria Island,Juice,12,20304,2
+2026-11-02,Ikeja,Juice,11,25938,2
+2026-11-02,Lekki,Pastries,,104832,6
+2026-11-02,Yaba,Coffee,44,131956,5
+2026-11-02,Surulere,Coffee,22,41690,6
+2026-11-02,Victoria Island,Pastries,26,45708,3
+2026-11-03,Ikeja,Coffee,44,106964,6
+2026-11-03,Lekki,Pastries,14,,6
+2026-11-03,Yaba,Pastries,31,34069,6
+2026-11-03,Surulere,Coffee,44,84568,6
+2026-11-03,Victoria Island,Pastries,39,77532,5
+2026-11-04,Ikeja,Sandwiches,37,161172,4
+2026-11-04,Lekki,Sandwiches,23,74428,3
+2026-11-04,Yaba,Coffee,44,106216,6
+2026-11-04,Surulere,Juice,29,61451,4
+2026-11-04,Victoria Island,Coffee,,42720,5
+2026-11-05,Ikeja,Pastries,56,89600,3
+2026-11-05,Lekki,Juice,34,43520,2
+2026-11-05,Yaba,Sandwiches,29,114086,6
+2026-11-05,Surulere,Juice,45,96030,2
+2026-11-05,Victoria Island,Coffee,25,69250,2
+2026-11-06,Ikeja,Coffee,54,174744,4
+2026-11-06,Lekki,Juice,26,51740,4
+2026-11-06,Yaba,Coffee,37,93499,3
+2026-11-06,Surulere,Coffee,39,74880,3
+2026-11-06,Victoria Island,Sandwiches,16,56224,5
+2026-11-07,Ikeja,Juice,39,53235,3
+2026-11-07,Lekki,Juice,33,76725,4
+2026-11-07,Yaba,Pastries,,106860,6
+2026-11-07,Surulere,Sandwiches,53,222653,4
+2026-11-07,Victoria Island,Juice,22,33198,2
+2026-11-08,Ikeja,Pastries,17,23375,3
+2026-11-08,Lekki,Coffee,39,117234,3
+2026-11-08,Yaba,Sandwiches,26,65416,3
+2026-11-08,Surulere,Juice,42,82152,6
+2026-11-08,Victoria Island,Sandwiches,16,73776,6
+2026-11-09,Ikeja,Coffee,37,,6
+2026-11-09,Lekki,Juice,33,66561,5
+2026-11-09,Yaba,Coffee,38,117762,5
+2026-11-09,Surulere,Coffee,20,38740,3
+2026-11-09,Victoria Island,Juice,18,25650,4
+2026-11-10,Ikeja,Coffee,,25200,6
+2026-11-10,Lekki,Pastries,42,46494,4
+2026-11-10,Yaba,Coffee,12,26700,6
+2026-11-10,Surulere,Juice,17,42483,4
+2026-11-10,Victoria Island,Sandwiches,46,183586,5
+2026-11-11,Ikeja,Coffee,15,41985,5
+2026-11-11,Lekki,Juice,38,69844,2
+2026-11-11,Yaba,Pastries,14,22414,4
+2026-11-11,Surulere,Juice,52,79560,6
+2026-11-11,Victoria Island,Coffee,21,60501,4
+2026-11-12,Ikeja,Pastries,52,104624,2
+2026-11-12,Lekki,Sandwiches,49,140728,4
+2026-11-12,Yaba,Sandwiches,18,71208,3
+2026-11-12,Surulere,Sandwiches,,163824,6
+2026-11-12,Victoria Island,Pastries,59,82010,5
+2026-11-13,Ikeja,Pastries,20,39200,5
+2026-11-13,Lekki,Sandwiches,54,141372,2
+2026-11-13,Yaba,Sandwiches,38,135318,3
+2026-11-13,Surulere,Sandwiches,36,141516,4
+2026-11-13,Victoria Island,Coffee,22,44198,3
+2026-11-14,Ikeja,Juice,20,37820,3
+2026-11-14,Lekki,Juice,47,115103,2
+2026-11-14,Yaba,Juice,49,93296,2
+2026-11-14,Surulere,Coffee,32,108864,3
+2026-11-14,Victoria Island,Juice,19,,4
+2026-11-15,Ikeja,Coffee,59,193402,5
+2026-11-15,Lekki,Juice,,45309,3
+2026-11-15,Yaba,Pastries,16,15296,3
+2026-11-15,Surulere,Juice,59,150037,3
+2026-11-15,Victoria Island,Juice,50,95850,3
+2026-11-16,Ikeja,Pastries,9,8361,2
+2026-11-16,Lekki,Pastries,35,45430,3
+2026-11-16,Yaba,Coffee,24,53640,4
+2026-11-16,Surulere,Pastries,56,117656,4
+2026-11-16,Victoria Island,Sandwiches,42,177072,3
+2026-11-17,Ikeja,Coffee,55,138820,5
+2026-11-17,Lekki,Juice,60,133620,3
+2026-11-17,Yaba,Pastries,41,79745,2
+2026-11-17,Surulere,Juice,57,89775,6
+2026-11-17,Victoria Island,Coffee,,195852,3
+2026-11-18,Ikeja,Pastries,17,31773,6
+2026-11-18,Lekki,Coffee,43,82818,4
+2026-11-18,Yaba,Juice,58,82186,6
+2026-11-18,Surulere,Coffee,23,50393,4
+2026-11-18,Victoria Island,Coffee,57,114000,6
+2026-11-19,Ikeja,Juice,43,54051,2
+2026-11-19,Lekki,Juice,28,68712,6
+2026-11-19,Yaba,Pastries,52,76284,5
+2026-11-19,Surulere,Juice,40,68280,6
+2026-11-19,Victoria Island,Sandwiches,43,143147,5
+2026-11-20,Ikeja,Pastries,34,39066,5
+2026-11-20,Lekki,Juice,28,37744,3
+2026-11-20,Yaba,Juice,,19620,4
+2026-11-20,Surulere,Coffee,57,,4
+2026-11-20,Victoria Island,Pastries,24,28344,5
+2026-11-21,Ikeja,Pastries,55,60060,5
+2026-11-21,Lekki,Juice,18,46206,3
+2026-11-21,Yaba,Pastries,53,94499,6
+2026-11-21,Surulere,Juice,29,59798,3
+2026-11-21,Victoria Island,Sandwiches,28,80556,4
+2026-11-22,Ikeja,Coffee,29,85086,5
+2026-11-22,Lekki,Juice,53,65561,5
+2026-11-22,Yaba,Sandwiches,41,152110,6
+2026-11-22,Surulere,Coffee,15,51210,3
+2026-11-22,Victoria Island,Coffee,13,30459,4
+2026-11-23,Ikeja,Coffee,,123747,4
+2026-11-23,Lekki,Pastries,60,105840,4
+2026-11-23,Yaba,Juice,17,39066,6
+2026-11-23,Surulere,Juice,52,97188,2
+2026-11-23,Victoria Island,Sandwiches,11,35750,5
+2026-11-24,Ikeja,Coffee,25,45850,2
+2026-11-24,Lekki,Sandwiches,13,44330,2
+2026-11-24,Yaba,Sandwiches,15,65370,2
+2026-11-24,Surulere,Sandwiches,43,181073,4
+2026-11-24,Victoria Island,Pastries,10,19790,3
+2026-11-25,Ikeja,Coffee,18,42048,2
+2026-11-25,Lekki,Pastries,20,30760,4
+2026-11-25,Yaba,Pastries,26,47112,6
+2026-11-25,Surulere,Pastries,,40250,2
+2026-11-25,Victoria Island,Sandwiches,10,25620,2
+2026-11-26,Ikeja,Pastries,40,74880,3
+2026-11-26,Lekki,Juice,14,35672,5
+2026-11-26,Yaba,Juice,42,,6
+2026-11-26,Surulere,Sandwiches,52,175812,3
+2026-11-26,Victoria Island,Sandwiches,20,61440,5
+2026-11-27,Ikeja,Sandwiches,11,33341,2
+2026-11-27,Lekki,Coffee,48,159216,4
+2026-11-27,Yaba,Juice,18,23634,2
+2026-11-27,Surulere,Juice,40,102920,4
+2026-11-27,Victoria Island,Pastries,52,78000,2
+2026-11-28,Ikeja,Juice,19,28918,4
+2026-11-28,Lekki,Juice,,13912,4
+2026-11-28,Yaba,Sandwiches,43,164475,3
+2026-11-28,Surulere,Coffee,27,60642,4
+2026-11-28,Victoria Island,Pastries,8,12688,5

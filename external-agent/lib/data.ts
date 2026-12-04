@@ -11,8 +11,9 @@ export const DATA_SERVICE = "data-processing";
 export const MAX_CSV = 20_000; // bytes; the job (and the CSV) travels with the browser
 export const MAX_ROWS = 400;
 
-export type Op = "sum" | "average" | "count" | "max" | "top";
-export type Query = { id: string; op: Op; column?: string; groupBy?: string; n?: number; label?: string };
+export type Op = "sum" | "average" | "count" | "max" | "min" | "top";
+/** One checkable question. `ask` keeps the buyer's own words; the rest is what the evaluator computes. */
+export type Query = { id: string; op: Op; column?: string; groupBy?: string; n?: number; label?: string; ask?: string };
 export type Answer = number | Record<string, number> | string[];
 export type Answers = Record<string, Answer>;
 export type DataSpec = { name: string; csv: string; queries: Query[] };
@@ -68,9 +69,77 @@ export function describe(q: Query): string {
       return `Number of rows${by}`;
     case "max":
       return `Largest ${q.column}${by}`;
+    case "min":
+      return `Smallest ${q.column}${by}`;
     case "top":
-      return `Top ${q.n ?? 3} ${q.label} by total ${q.column}`;
+      return (q.n ?? 3) === 1 ? `The ${q.label} with the highest total ${q.column}` : `Top ${q.n ?? 3} ${q.label} by total ${q.column}`;
   }
+}
+
+// ---------------------------------------------------------------- plain-English questions
+
+const STOP = new Set(["the", "of", "and", "for", "per", "each", "every", "by", "in", "on", "what", "which", "how", "is", "are", "was", "ngn", "usd", "id", "a", "an", "to", "me", "show"]);
+const norm = (s: string) => s.toLowerCase().replace(/[_\-]+/g, " ").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+const stem = (w: string) => w.replace(/(ies)$/, "y").replace(/(es|s)$/, "");
+/** How strongly a piece of text mentions a column: its full name, or one of its words (singular or plural). */
+function mentions(text: string, col: string): number {
+  const t = ` ${norm(text)} `;
+  const c = norm(col);
+  if (!c) return 0;
+  if (t.includes(` ${c} `) || t.includes(` ${c}s `)) return 3;
+  const words = new Set(t.trim().split(" ").map(stem));
+  return c.split(" ").some((w) => w.length >= 3 && !STOP.has(w) && words.has(stem(w))) ? 1 : 0;
+}
+const best = (text: string, cols: string[]) => cols.map((c) => [c, mentions(text, c)] as const).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1])[0]?.[0];
+/** Columns that hold numbers (any non-blank cell parses as one). */
+export function numericColumns(t: Table): string[] {
+  return t.header.filter((_, i) => t.rows.some((r) => num(r[i]) !== null) && t.rows.every((r) => r[i] === "" || num(r[i]) !== null));
+}
+
+/**
+ * Turns a question in plain English ("What's the total revenue for each store?") into one the evaluator can
+ * check exactly. Returns null when it isn't sure; the buyer then rephrases or picks from the menus.
+ */
+export function understand(text: string, t: Table): Omit<Query, "id"> | null {
+  const q = norm(text);
+  if (q.length < 4) return null;
+  const numeric = numericColumns(t);
+  const labels = t.header.filter((h) => !numeric.includes(h));
+  // "for each store", "by region", "per category", "across products", "in each city"
+  const g = /(?:for each|for every|in each|per|by|across|each)\s+([a-z0-9 ]+)/.exec(q);
+  const groupBy = g ? best(g[1].split(" ").slice(0, 3).join(" "), labels) : undefined;
+  const rest = groupBy && g ? q.replace(g[0], " ") : q;
+  const moneyish = /revenue|sales|money|income|earn|amount|spend|spent|cost|price|value|total/;
+  const value =
+    best(rest, numeric.filter((c) => c !== groupBy)) ??
+    (moneyish.test(rest) ? numeric.find((c) => /revenue|sales|amount|total|price|value|cost/.test(norm(c))) : undefined);
+  // "top 3 categories by revenue", "which store made the most revenue", "best selling product"
+  // Asking about one store/day/product ("in Lekki", "on 2026-11-03") needs a filter, which isn't supported yet.
+  for (const h of labels) {
+    const i = t.header.indexOf(h);
+    const vals = new Set(t.rows.map((r) => norm(r[i] ?? "")).filter((v) => v.length >= 3));
+    if ([...vals].some((v) => ` ${q} `.includes(` ${v} `))) return null;
+  }
+  const topN = /\btop\s+(\d+)/.exec(q);
+  const superlative = /\b(most|highest|best|biggest|largest|top)\b/.test(q);
+  const namesLabel = labels.some((c) => mentions(q.replace(/\btop\s+\d+/, " "), c) > 0);
+  if (topN || (superlative && namesLabel && !groupBy && !/\b(average|avg|mean)\b/.test(q))) {
+    const label = best(q.replace(/\btop\s+\d+/, " "), labels.filter((c) => c !== value));
+    const col = value ?? (/(sell|sold|items|units|quantity)/.test(q) ? numeric.find((c) => /sold|units|items|qty|quantity/.test(norm(c))) : undefined) ?? numeric[0];
+    if (label && col) return { op: "top", n: topN ? Math.min(10, Math.max(1, Number(topN[1]))) : 1, label, column: col, ask: text.trim() };
+  }
+  const has = (re: RegExp) => re.test(q);
+  const rowsWord = /\b(rows?|records?|entries|entry|transactions?|orders?|lines?|days?|sales|purchases?|visits?)\b/;
+  let op: Op | null = null;
+  if (has(/\b(average|avg|mean|typical)\b/)) op = "average";
+  else if (has(/\b(lowest|smallest|minimum|min|least|fewest)\b/)) op = "min";
+  else if (has(/\b(highest|largest|biggest|maximum|max|most|peak)\b/)) op = "max";
+  else if (has(/\b(how many|number of|count)\b/) && (rowsWord.test(q) || !value)) op = "count";
+  else if (value) op = "sum";
+  if (!op) return null;
+  if (op === "count") return { op, ...(groupBy ? { groupBy } : {}), ask: text.trim() };
+  if (!value) return null;
+  return { op, column: value, ...(groupBy ? { groupBy } : {}), ask: text.trim() };
 }
 
 /** Checks a spec before a Room opens: columns exist, numeric columns are numeric, sizes are sane. */
@@ -81,7 +150,7 @@ export function validate(spec: DataSpec): string | null {
   if (!spec.queries.length || spec.queries.length > 6) return "Ask between 1 and 6 questions.";
   const has = (c?: string) => !!c && t.header.includes(c);
   for (const q of spec.queries) {
-    if (!["sum", "average", "count", "max", "top"].includes(q.op)) return `Unknown question type ${q.op}.`;
+    if (!["sum", "average", "count", "max", "min", "top"].includes(q.op)) return `Unknown question type ${q.op}.`;
     if (q.op !== "count" && !has(q.column)) return `Column "${q.column}" isn't in the dataset.`;
     if (q.groupBy && !has(q.groupBy)) return `Column "${q.groupBy}" isn't in the dataset.`;
     if (q.op === "top" && !has(q.label)) return `Column "${q.label}" isn't in the dataset.`;
@@ -129,6 +198,8 @@ export function run(spec: DataSpec, opts: { careless?: boolean; sample?: number 
           return vals.length ? r2(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
         case "max":
           return vals.length ? Math.max(...vals) : 0;
+        case "min":
+          return vals.length ? Math.min(...vals) : 0;
       }
     };
     if (q.op === "top") {
@@ -185,7 +256,8 @@ export function deliverable(spec: DataSpec, a: Answers, by: string, summary?: st
   if (summary) lines.push(summary, "");
   for (const q of spec.queries) {
     const v = a[q.id];
-    lines.push(`## ${describe(q)}`);
+    lines.push(`## ${q.ask ? q.ask.trim() : describe(q)}`);
+    if (q.ask) lines.push(`_${describe(q)}_`);
     if (typeof v === "number") lines.push(`**${n(v)}**`);
     else if (Array.isArray(v)) v.forEach((x, i) => lines.push(`${i + 1}. ${x}`));
     else if (v) Object.entries(v).forEach(([k, x]) => lines.push(`- ${k}: **${n(x)}**`));
@@ -214,8 +286,8 @@ export function sampleCsv(): string {
 }
 
 export const SAMPLE_QUERIES: Query[] = [
-  { id: "q1", op: "sum", column: "revenue", groupBy: "region" },
-  { id: "q2", op: "top", column: "revenue", label: "product", n: 2 },
-  { id: "q3", op: "average", column: "units" },
-  { id: "q4", op: "count", groupBy: "product" },
+  { id: "q1", op: "sum", column: "revenue", groupBy: "region", ask: "What's the total revenue for each region?" },
+  { id: "q2", op: "top", column: "revenue", label: "product", n: 2, ask: "What are the top 2 products by revenue?" },
+  { id: "q3", op: "average", column: "units", ask: "What's the average number of units per sale?" },
+  { id: "q4", op: "count", groupBy: "product", ask: "How many sales were there for each product?" },
 ];

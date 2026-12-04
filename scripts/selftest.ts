@@ -7,7 +7,7 @@
  */
 for (const k of ["GROQ_API_KEY", "GEMINI_API_KEY"]) delete process.env[k]; // scripted sellers only: same result every run
 
-const { SAMPLE_QUERIES, answersFrom, compare, deliverable: dataDeliverable, run, sampleCsv } = await import("../web/lib/services/data.ts");
+const { SAMPLE_QUERIES, answersFrom, compare, deliverable: dataDeliverable, describe, parseCsv, run, sampleCsv, understand } = await import("../web/lib/services/data.ts");
 const { SOFTWARE_PRESETS, SCRIPTED, failures, publicSpec, runTests, validate: validateSoftware } = await import("../web/lib/services/software.ts");
 const { SAMPLE_DESIGN, SAMPLE_IMAGE, checkAll, deliverable: designDeliverable, scriptedKit, scriptedSvg } = await import("../web/lib/services/design.ts");
 const { DEFAULT_POLICY, score } = await import("../web/lib/engine/policy.ts");
@@ -29,6 +29,11 @@ console.log("\nSpreadsheet answers (data-processing)");
   const wrong = compare(spec, bad, truth);
   check("seller that drops incomplete rows is caught", wrong.length > 0, `${wrong.length} wrong`);
   check("unreadable delivery is refused", compare(spec, answersFrom("no json here"), truth).length > 0);
+  const t = parseCsv(spec.csv);
+  const read = (q: string) => { const r = understand(q, t); return r ? describe({ ...r, id: "q" }) : null; };
+  check("plain English: “total revenue for each region”", read("What's the total revenue for each region?") === "Total revenue by region", String(read("What's the total revenue for each region?")));
+  check("plain English: “which product made the most money”", read("Which product made the most money?") === "The product with the highest total revenue", String(read("Which product made the most money?")));
+  check("plain English: a filter it can't check exactly is refused, not guessed", read("How many sales in North?") === null);
 }
 
 console.log("\nSoftware development (code generation, debugging, API)");
