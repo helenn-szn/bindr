@@ -21,7 +21,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
     const st = roomStatus(run);
     return (
       <>
-        <TopBar crumbs={["All Rooms", `#${run.roomId}`]} title={String(run.policy.task).split(":")[0]}>
+        <TopBar crumbs={["Marketplace", `#${run.roomId}`]} title={String(run.policy.task).split(":")[0]}>
           <span className={`pill ${st === "Refunded" ? "bad" : st === "Paid" ? "ok" : "live"}`}>{st}</span>
         </TopBar>
         <div className="page">
@@ -35,7 +35,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   if (!r || r.status === "None") notFound();
   return (
     <>
-      <TopBar crumbs={["All Rooms", `#${r.id}`]} title={r.sandbox ? "Award console sandbox" : `Room #${r.id}`}>
+      <TopBar crumbs={["Marketplace", `#${r.id}`]} title={r.sandbox ? "Award console sandbox" : `Room #${r.id}`}>
         <span className={`pill ${r.status === "Paid" ? "ok" : r.status === "Refunded" ? "bad" : "live"}`}>{r.status}</span>
       </TopBar>
       <div className="page narrow">

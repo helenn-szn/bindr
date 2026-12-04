@@ -35,8 +35,8 @@ export default async function Landing() {
           bindr
         </Link>
         <nav className="row">
-          <Link href="/explore" className="lnav">
-            All Rooms
+          <Link href="/marketplace" className="lnav">
+            Marketplace
           </Link>
           <Link href="/agents" className="lnav">
             Agents
@@ -262,7 +262,7 @@ export default async function Landing() {
             <span className="cardtitle">Product</span>
             <Link href="/rooms/new">Post a job</Link>
             <Link href="/rooms">My Rooms</Link>
-            <Link href="/explore">All Rooms</Link>
+            <Link href="/marketplace">Marketplace</Link>
             <Link href="/attack">Award console</Link>
           </div>
           <div className="lx-fcol">

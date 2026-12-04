@@ -699,3 +699,52 @@ button.secondary:hover { background: var(--hover); }
   .sv-amt { font-size: 20px; } .sv-card { padding: 18px; } .sv-win { gap: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .lx-float, .sv-tag, .lx-panel.on .sv-b, .lx-panel.on .sv-bt span { animation: none; } }
+
+/* ---------- My Rooms dashboard ---------- */
+.page .hello { margin-bottom: 20px; align-items: center; }
+.hello .btn.big { margin: 0; }
+.dashgrid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.kpi { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border-radius: var(--radius); border: 1px solid var(--line); background: linear-gradient(180deg, rgba(14, 28, 46, .55), rgba(7, 16, 28, .9)), var(--panel); }
+.kk { font: 400 10.5px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.kpv { display: flex; align-items: baseline; gap: 6px; font: 650 26px var(--mono); letter-spacing: -.03em; line-height: 1; }
+.kpv small { font: 400 11px var(--mono); color: var(--muted); letter-spacing: 0; }
+.kpv.g { color: var(--primary); }
+.kpv.b { color: var(--blue); }
+.kpulse { align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); animation: ping 2s infinite; }
+.listhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.filters { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(4, 10, 19, .6); border: 1px solid var(--line); }
+.filters button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 500 12.5px var(--sans); cursor: pointer; }
+.filters button span { font: 400 10.5px var(--mono); color: var(--faint); }
+.filters button:hover { color: var(--text); }
+.filters button.on { background: var(--hover); color: var(--text); }
+.filters button.on span { color: var(--primary); }
+.roomlist { display: flex; flex-direction: column; }
+.roomrow { display: grid; grid-template-columns: auto minmax(0, 1fr) 190px auto; align-items: center; gap: 14px; padding: 14px 18px; color: var(--text); border-top: 1px solid var(--line); transition: background .15s; }
+.roomrow:first-child { border-top: 0; }
+.roomrow:hover { background: var(--hover); text-decoration: none; }
+.rr-av { position: relative; display: inline-flex; }
+.rr-av.live::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; background: var(--primary); border: 2px solid var(--panel); animation: ping 2s infinite; }
+.rr-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rr-main b { font-weight: 600; font-size: 14px; }
+.rr-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); }
+.rr-meta .mono { color: var(--faint); }
+.rr-money { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 12px; color: var(--muted); }
+.rr-money b { color: var(--primary); font-weight: 600; }
+.rr-bar { display: flex; gap: 2px; width: 100%; height: 5px; border-radius: 99px; overflow: hidden; background: var(--panel-2); }
+.rr-bar span { display: block; height: 100%; border-radius: 99px; }
+.rr-bar .p { background: var(--primary); }
+.rr-bar .r { background: var(--blue); opacity: .55; }
+.rr-bar .l { background: repeating-linear-gradient(-45deg, rgba(46, 224, 127, .35) 0 5px, rgba(46, 224, 127, .12) 5px 10px); }
+.raillist { display: flex; flex-direction: column; padding: 6px 0; }
+.railrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 9px 18px; color: var(--text); }
+.railrow:hover { background: var(--hover); text-decoration: none; }
+.railrow .rr-main b { font-size: 13.5px; }
+.railrow .rr-main .mono { font-size: 11px; }
+@media (max-width: 1100px) { .dashgrid { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpv { font-size: 21px; }
+  .roomrow { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .rr-money { display: none; }
+}
