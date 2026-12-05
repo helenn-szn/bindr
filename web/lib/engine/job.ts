@@ -35,6 +35,7 @@ import { EDUCATION_SERVICE, KIND_LABEL as EDU_LABEL, check as checkEdu, clean as
 import { RECRUIT_SERVICE, agreement, check as checkShortlist, publicSpec as publicRecruit, describe as recruitDescribe, reference, shortlistFrom, specHash as recruitHash, table as recruitTable, type RecruitSpec } from "../services/recruit";
 import { DESIGN_SERVICE, KIND_LABEL, checkAll, deliverable as designDeliverable, describe as designDescribe, specHash as designHash, svgFrom, type DesignSpec } from "../services/design";
 import { SOFTWARE_SERVICE, codeFrom, deliverable as softDeliverable, describe as softDescribe, failures, passed, publicSpec, runTests, specHash, type SoftwareSpec } from "../services/software";
+import { ai } from "./llm";
 import { CARELESS, fieldOf, writeCode, writeDesign, judgeDesign, eduTrial, writeEducation, writeShortlist, buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
 
 const bindrAbi = bAbi() as Abi;
@@ -515,7 +516,22 @@ async function stepAdmit(job: Job) {
     // Fields: every seller has its own. If anyone specialises in this job's field, only those specialists compete;
     // a job in nobody's field is open to everyone (generalists included).
     const fields = keep.map((p) => ({ p, f: fieldOf(p.name, p.field) }));
-    const specialists = fields.filter((x) => x.f?.re.test(job.policy.task));
+    let specialists = fields.filter((x) => x.f?.re.test(job.policy.task));
+    if (!specialists.length && fields.some((x) => x.f)) {
+      // No field word in the job: the coordinator's model decides which field (if any) it belongs to.
+      const named = fields.filter((x) => x.f);
+      const r = await ai<{ field?: string | null }>(
+        "You are coordinator.bindr.eth. You route a job to the one specialist field it clearly belongs to, or to none.",
+        `Job: ${job.policy.task}\nFields:\n${named.map((x, i) => `${i + 1}. ${x.f!.label}`).join("\n")}\n` +
+          'Return {"field": <the number of the field this job clearly belongs to, or null if none fits well>}.',
+        60,
+      ).catch(() => null);
+      const pick = Number(r?.field);
+      if (Number.isInteger(pick) && pick >= 1 && pick <= named.length) {
+        const label0 = named[pick - 1].f!.label;
+        specialists = named.filter((x) => x.f!.label === label0);
+      }
+    }
     if (specialists.length) {
       const out = fields.filter((x) => !specialists.includes(x));
       job.steps.push({

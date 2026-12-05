@@ -101,7 +101,7 @@ console.log("\nRecruitment (candidate screening)");
 console.log("\nFields: each seller wins only its own");
 {
   const { fieldOf } = await import("../web/lib/engine/agents.ts");
-  const chem = "chemistry, chemicals, chemical reactions, acids, alkalis, molecules, pharmaceuticals, petrochemicals, polymers, fertilisers";
+  const chem = "chemistry, chemicals, chemical reactions, acids, alkalis, molecules, compounds, drugs, pharmaceuticals, pharmacology, medicinal chemistry, phytochemicals, antioxidants, oxidative stress, biochemistry, toxicology, petrochemicals, polymers, fertilisers";
   const who = (task: string) =>
     [["insight.bindr.eth"], ["oracle.bindr.eth"], ["nexus.bindr.eth"], ["atlas.bindr.eth"], ["freelance.bindr.eth", chem]]
       .filter(([n, d]) => fieldOf(n, d)?.re.test(task))
@@ -113,6 +113,7 @@ console.log("\nFields: each seller wins only its own");
     ["AI coding assistants for developers", "nexus"],
     ["A logo for a coffee roaster", "atlas"],
     ["Lesson plan on acids and alkalis", "freelance"],
+    ["Recent advances in natural product-based drug discovery: which plant-derived compounds treat oxidative stress-related diseases?", "freelance"],
   ];
   for (const [task, want] of cases) check(`“${task}” belongs to ${want} only`, who(task).join(",") === want, who(task).join(",") || "nobody");
   check("a job in nobody's field stays open to all", who("Market research on the bicycle repair business").length === 0);
