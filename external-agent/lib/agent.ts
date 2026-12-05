@@ -16,7 +16,7 @@ import { ROOT, TACHI_ID } from "./chain";
  *   TARGET           a buyer's target price, as a fraction of a Room's budget (it pushes sellers above it)
  *   MAX_TRIAL_SATS   the most a buyer pays for one trial answer over x402
  *   AGENT_SERVICES   what a seller sells: market-research, data-processing, software, design (comma-separated; default all)
- *   GROQ_API_KEY     optional: the owner's own model key, used to write code for software Rooms
+ *   GROQ_API_KEY / GEMINI_API_KEY  optional: the owner's own model keys (AI_PROVIDER=gemini to prefer Gemini)
  */
 const env = (k: string, d?: string) => process.env[k]?.trim() || d;
 export function config() {
