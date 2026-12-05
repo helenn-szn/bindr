@@ -440,7 +440,7 @@ async function stepAdmit(job: Job) {
   const coord = agent(label(staffOf(job).coordinator));
   if (job.providers.length === 0 && job.cursor === 0) {
     const found = await discover(null, [agent(label(staffOf(job).delivery)).tachi.address], job.policy);
-    let keep: (Profile & { ok: boolean; owner?: string; endpoint?: string; field?: string })[] = [];
+    const keep: (Profile & { ok: boolean; owner?: string; endpoint?: string; field?: string })[] = [];
     const escrow = addr("EscrowToken").toLowerCase();
     for (const f of found) {
       const name = f.profile.name;
@@ -513,8 +513,8 @@ async function stepAdmit(job: Job) {
       if (ok) keep.push({ ...f.profile, ok, owner: payTo, endpoint, field: cardField ?? f.profile.records["bindr.specialization"] ?? undefined });
       else job.steps.push({ step: `Reject ${f.profile.name}`, actor: staffOf(job).coordinator, ok: false, rules: all.filter((c) => !c.pass).map((c) => c.rule) });
     }
-    // Fields: every seller has its own. If anyone specialises in this job's field, only those specialists compete;
-    // a job in nobody's field is open to everyone (generalists included).
+    // Fields: every seller has its own. Everyone who sells the service bids, but if someone specialises in this job's
+    // field, only a specialist can win it; a job in nobody's field can be won by anyone.
     const fields = keep.map((p) => ({ p, f: fieldOf(p.name, p.field) }));
     let specialists = fields.filter((x) => x.f?.re.test(job.policy.task));
     if (!specialists.length && fields.some((x) => x.f)) {
@@ -535,12 +535,12 @@ async function stepAdmit(job: Job) {
     if (specialists.length) {
       const out = fields.filter((x) => !specialists.includes(x));
       job.steps.push({
-        step: `Field check: this job is in ${specialists.map((x) => `${label(x.p.name)}'s field (${x.f!.label})`).join(" and ")}; only specialists compete` +
-          (out.length ? `. Not their field: ${out.map((x) => `${label(x.p.name)}${x.f ? ` (${x.f.label})` : " (generalist)"}`).join(", ")}` : ""),
+        step: `Field check: this job is in ${specialists.map((x) => `${label(x.p.name)}'s field (${x.f!.label})`).join(" and ")}. Everyone may bid, but only the specialist can win` +
+          (out.length ? `. Outside their field: ${out.map((x) => `${label(x.p.name)}${x.f ? ` (${x.f.label})` : " (generalist)"}`).join(", ")}` : ""),
         actor: staffOf(job).coordinator,
         ok: true,
       });
-      keep = specialists.map((x) => x.p);
+      (job as Job & { fieldOnly?: string[] }).fieldOnly = specialists.map((x) => x.p.name);
     } else job.steps.push({ step: "Field check: no seller specialises in this job's field, so it's open to every seller", actor: staffOf(job).coordinator, ok: true });
     job.providers = keep.map((p) => ({
       name: p.name,
@@ -839,6 +839,12 @@ async function stepRank(job: Job) {
     })),
     job.policy,
   );
+  // Only specialists can win a job in their field (unless none of them made a valid offer).
+  const only = (job as Job & { fieldOnly?: string[] }).fieldOnly;
+  if (only?.length && table.some((t) => t.eligible && only.includes(t.provider))) {
+    for (const t of table) if (t.eligible && !only.includes(t.provider)) Object.assign(t, { eligible: false, reasons: [...t.reasons, "outside its field: only the specialist can win this job"] });
+    table.sort((a, b) => Number(b.eligible) - Number(a.eligible) || (a.eligible ? b.total - a.total : 0));
+  }
   job.scores = table;
   const order = table.filter((t) => t.eligible).map((t) => job.admitted[t.provider].address);
   const ranking = { roomId, rankingHash: keccak256(encodeAbiParameters([{ type: "address[]" }], [order])), scoresHash: hashJson(table) };
