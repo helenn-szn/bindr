@@ -7,6 +7,7 @@ import { chainRoom } from "@/lib/rooms";
 import { MoneyLine } from "@/components/Progress";
 import { label } from "@/lib/fleet";
 import { LocalReport } from "@/components/LocalReport";
+import { TaskTitle } from "@/components/TaskTitle";
 
 export const revalidate = 30;
 export const dynamicParams = true;
@@ -36,7 +37,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   if (!r || r.status === "None") notFound();
   return (
     <>
-      <TopBar crumbs={["Marketplace", `#${r.id}`]} title={r.sandbox ? "Attack Lab sandbox" : `Room #${r.id}`}>
+      <TopBar crumbs={["Marketplace", `#${r.id}`]} title={r.sandbox ? "Attack Lab sandbox" : <TaskTitle roomId={r.id} fallback={`Room #${r.id}`} />}>
         <span className={`pill hide-sm-pill ${r.status === "Paid" ? "ok" : r.status === "Refunded" ? "bad" : "live"}`}>{r.status}</span>
       </TopBar>
       <div className="page narrow stackg">

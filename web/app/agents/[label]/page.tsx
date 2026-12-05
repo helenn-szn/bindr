@@ -48,7 +48,13 @@ export default async function AgentPage({ params }: { params: Promise<{ label: s
   const accounts = [...acctTachi, ...acctSepolia];
   const same = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
   const history = rooms().filter((r) => r.admissions.some((a) => a.name === st.name) || r.result?.winner === st.name);
-  const won = (await chainRooms().catch(() => [])).filter((r) => r.winnerName === st.name && r.status === "Paid").length;
+  const wins = (await chainRooms().catch(() => [])).filter((r) => r.winnerName === st.name && r.status === "Paid");
+  const won = wins.length;
+  // Seeded Rooms carry full history; live Rooms only show on-chain wins. Merge both, newest first.
+  const roomList = [
+    ...wins.map((r) => ({ id: r.id, won: true })),
+    ...history.filter((r) => !wins.some((w) => w.id === String(r.roomId))).map((r) => ({ id: String(r.roomId), won: r.result?.winner === st.name })),
+  ].sort((a, b) => Number(b.id) - Number(a.id));
   const role = live?.role ?? meta.role;
   const ROLE_LABEL: Record<string, string> = { provider: "Selling agent", buyer: "Buying agent", ranker: "Ranking evaluator", delivery: "Delivery evaluator", coordinator: "Coordinator" };
   const who = live?.endpoint
@@ -284,11 +290,11 @@ export default async function AgentPage({ params }: { params: Promise<{ label: s
             <div className="card">
               <h3>Rooms</h3>
               <div className="row">
-                {history.length ? (
-                  history.map((r) => (
-                    <Link key={r.roomId} className={`pill ${r.result?.winner === st.name ? "ok" : ""}`} href={`/rooms/${r.roomId}`}>
-                      Room {r.roomId}
-                      {r.result?.winner === st.name ? " · won" : ""}
+                {roomList.length ? (
+                  roomList.map((r) => (
+                    <Link key={r.id} className={`pill ${r.won ? "ok" : ""}`} href={`/rooms/${r.id}`}>
+                      Room {r.id}
+                      {r.won ? " · won" : ""}
                     </Link>
                   ))
                 ) : (

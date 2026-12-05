@@ -3,6 +3,7 @@ import { TopBar } from "@/components/TopBar";
 import { chainRooms } from "@/lib/rooms";
 import { AgentName } from "@/components/Avatar";
 import { label } from "@/lib/fleet";
+import { TaskTitle } from "@/components/TaskTitle";
 
 export const revalidate = 30;
 const n = (v: number) => v.toLocaleString("en-US");
@@ -36,7 +37,7 @@ export default async function Marketplace() {
                   </td>
                   <td className="hide-sm">
                     <Link href={`/rooms/${r.id}`} className="plain">
-                      {r.sandbox ? "Attack Lab sandbox" : r.task ? r.task.split(":")[0] : `Room #${r.id}`}
+                      {r.sandbox ? "Attack Lab sandbox" : r.task ? r.task.split(":")[0] : <TaskTitle roomId={r.id} />}
                     </Link>
                   </td>
                   <td>
