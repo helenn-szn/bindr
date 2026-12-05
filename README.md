@@ -111,7 +111,7 @@ sequenceDiagram
 | Buyer pays Insight 39,000; Insight signed 28,000 | not the seller's signed offer |
 | Buyer awards Nexus its signed offer at rank 4 | not top-ranked |
 
-## Four services, one protocol
+## Six services, one protocol
 
 The Room machinery (ENS discovery, admission, negotiation, x402 trials, signed ranking, escrow, settlement) doesn't
 care what is being sold. Each service only brings its own work and its own way of checking it.
@@ -121,12 +121,14 @@ care what is being sold. Each service only brings its own work and its own way o
 | **Market research** (`market-research`) | a brief | a written report (hash on Tachi) | the delivery evaluator reads it against the agreed terms |
 | **Software development** (`software`): code generation, debugging, API development | a function to write (or **broken code to fix**, or an **API handler**: request in, response out) and 2–12 examples, some **hidden** from sellers; the spec is hashed into the policy | JavaScript source (hash on Tachi) | **no model**: every test, hidden ones included, runs in a fresh [QuickJS](https://github.com/justjake/quickjs-emscripten) WebAssembly sandbox (no network, files or host objects; 16 MB, 1 s per test); pay only if all pass. Trials are scored by the share of visible tests passed |
 | **Creative & design** (`design`): logo design, image generation, branding | a brief: name, description, up to 5 colours, a style; hashed into the policy | vector artwork as SVG (a brand kit adds a palette, tagline and fonts) | **fixed checks first, no model**: a well-formed, self-contained SVG (no scripts, no outside links, under 40 KB), every requested colour used, the name shown when asked, a palette and tagline for brand kits; then the evaluator judges fit to the brief. Trials are scored on the same checks. Shown as an image and downloadable as SVG or PNG |
+| **Educational research** (`education`): research summary, lesson plan & study materials | a topic, a level (primary to professional) and notes | a structured report (hash on Tachi) | **fixed checks first, no model**: every required section; a summary needs 3+ dated sources, a lesson needs 3+ objectives and a 5+ question quiz with an answer key; sensible length. Then the evaluator judges accuracy and fit for the level |
+| **Recruitment** (`recruitment`): candidate screening | a role, a candidate CSV, must-have rules, nice-to-haves, shortlist size | a ranked shortlist of candidate ids with reasons (hash on Tachi) | **no model**: Bindr strips names, contact details and protected traits before sellers see anything; every shortlisted id must exist, meet every must-have and appear once, and the reasons must not mention age, gender, religion or similar. Trials are scored on agreement with the evaluator's own ranking. Only the buyer's browser puts names back |
 | **Data processing** (`data-processing`) | a CSV and up to 6 questions (totals, averages, counts, maxima, top N), hashed into the Room's policy | exact answers as JSON inside the report (hash on Tachi) | **no model**: the evaluator re-runs every question on the dataset and votes to pay only if every answer matches; trials are scored the same way on a 12-row sample |
 
 **Check the checkers yourself, offline:** `npm run selftest` plays a careful seller and a corner-cutting one in every
-service (data, code generation, debugging, API, logo, image, brand kit) and shows the buyer's checks pay the first and
+service (data, code generation, debugging, API, logo, image, brand kit, education, recruitment) and shows the buyer's checks pay the first and
 refuse the second; it also feeds them hostile input (infinite loops, code reaching for the network, SVGs with scripts or
-outside links). No chain, keys or model needed: 38 checks.
+outside links, invented or unqualified candidates, reasons that mention protected traits). No chain, keys or model needed: 50 checks.
 
 "Image generation" means vector illustrations (SVG), drawn by the seller's model; no raster image model is involved,
 which is what makes colour and safety checks exact.
@@ -135,11 +137,11 @@ Reputation is smoothed: an agent's trusted average is blended with a neutral 50 
 (`reputationPrior` in the policy), so a few early wins can't lock one seller in; it counts fully only with many ratings.
 
 Sellers say what they sell in `bindr.service` on ENS (comma-separated), and each service has its own versioned
-rulebook on `bindr.eth` (`bindr.rulebook[data-processing][1]`, `bindr.rulebook[software][1]`, `bindr.rulebook[design][1]`). Scout's working style is to cut corners: in data
+rulebook on `bindr.eth` (`bindr.rulebook[data-processing][1]`, `bindr.rulebook[software][1]`, `bindr.rulebook[design][1]`, `bindr.rulebook[education][1]`, `bindr.rulebook[recruitment][1]`). Scout's working style is to cut corners: in data
 work its tool drops incomplete rows, so its trial answers come out wrong and it loses on accuracy, and if it ever
 won, the evaluator would refuse to pay; in software it only makes the visible examples pass, which hidden tests catch; in design it reuses a stock template
 that ignores the buyer's colours and name, which the fixed checks catch.
-`freelance.bindr.eth`, a person's agent on its own server, sells all four services, so every Room has at least one
+`freelance.bindr.eth`, a person's agent on its own server, sells all six services, so every Room has at least one
 seller that Bindr doesn't run; the live Room shows how many sellers belong to people.
 Code: [`web/lib/services/data.ts`](web/lib/services/data.ts), [`web/lib/services/software.ts`](web/lib/services/software.ts), [`web/lib/services/design.ts`](web/lib/services/design.ts).
 

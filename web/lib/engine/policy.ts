@@ -31,6 +31,8 @@ export type Policy = typeof DEFAULT_POLICY & {
   data?: { name: string; rows: number; datasetHash: string; queries: { id: string; op: string; column?: string; groupBy?: string; n?: number; label?: string }[] };
   software?: { kind?: string; fn: string; tests: number; hidden: number; specHash: string };
   design?: { kind: string; name: string; colors: string[]; showName: boolean; specHash: string };
+  education?: { kind: string; topic: string; level: string; notes?: string; specHash: string };
+  recruit?: { role: string; candidates: number; mustHaves: { column: string; op: string; value: string }[]; niceToHaves: string[]; shortlist: number; specHash: string };
 };
 
 /** Canonical JSON (sorted keys), so the hash is reproducible from the published policy. */

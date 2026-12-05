@@ -42,10 +42,10 @@ export function config() {
     role: (env("AGENT_ROLE", "provider") === "buyer" ? "buyer" : "provider") as "buyer" | "provider",
     target: Number(env("TARGET", "0.65")),
     maxTrialSats: BigInt(env("MAX_TRIAL_SATS", "500")!),
-    services: env("AGENT_SERVICES", "market-research,data-processing,software,design")!
+    services: env("AGENT_SERVICES", "market-research,data-processing,software,design,education,recruitment")!
       .split(",")
       .map((s) => s.trim())
-      .filter((s) => ["market-research", "data-processing", "software", "design"].includes(s)),
+      .filter((s) => ["market-research", "data-processing", "software", "design", "education", "recruitment"].includes(s)),
   };
 }
 export const me = () => {

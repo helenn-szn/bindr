@@ -16,6 +16,8 @@ import "server-only";
 import { ai } from "./llm";
 import { SCRIPTED as SCRIPTED_CODE } from "../services/software";
 import { checkAll, checkSvg, scriptedKit, scriptedSvg, svgFrom, type DesignSpec } from "../services/design";
+import { check as checkEdu, format as eduFormat, scripted as scriptedEdu, type EduSpec } from "../services/education";
+import { check as checkShortlist, deliverable as shortlistDoc, publicSpec as publicRecruit, ruleText, scriptedPicks, type RecruitSpec } from "../services/recruit";
 import type { Policy } from "./policy";
 
 export interface ProviderProfile {
@@ -48,8 +50,8 @@ const PRIVATE_FRAC: Record<string, { floor: number; open: number; depth: string;
     floor: 0.75,
     open: 0.95,
     depth: "thorough and well-sourced; you cite sources and quantify everything",
-    turf: "crypto, Bitcoin, DePIN and Web3 infrastructure",
-    words: /crypto|bitcoin|btc|depin|web3|blockchain|defi|token|ethereum|layer|l2|wallet|stablecoin|nft|dao/i,
+    turf: "crypto, Bitcoin, DePIN and Web3 infrastructure, and well-sourced education research",
+    words: /crypto|bitcoin|btc|depin|web3|blockchain|defi|token|ethereum|layer|l2|wallet|stablecoin|nft|dao|education|school|teach|learning|pupil|student|curricul|literacy|lesson/i,
   },
   "oracle.bindr.eth": {
     floor: 0.6,
@@ -383,4 +385,64 @@ export async function judgeDesign(spec: DesignSpec, svg: string) {
     200,
   );
   return { approve: r ? r.approve !== false : true, reason: r?.reason ?? "(scripted) the artwork follows the brief" };
+}
+
+/** Educational research: a short preview for the trial (key findings, or objectives and an outline). */
+export async function eduTrial(spec: EduSpec, p: { name: string; context?: string }): Promise<string> {
+  if (CARELESS.has(p.name)) return scriptedEdu(spec, p.name, true).split("\n").slice(0, 10).join("\n");
+  const r = await ai<{ answer: string }>(
+    `You are ${p.name}, a seller agent that writes education research and teaching materials for pay. ${p.context ?? ""}`,
+    `Job: ${spec.kind === "summary" ? "a research summary" : "a lesson plan with study materials"} on "${spec.topic}" for ${spec.level}. ${spec.notes ?? ""}\n` +
+      `Trial: in at most 140 words, give ${spec.kind === "summary" ? "your 3-5 key findings with one source each" : "your learning objectives and a timed lesson outline"}. Return {"answer": string}.`,
+    450,
+  );
+  return r?.answer ?? scriptedEdu(spec, p.name).split("\n").slice(0, 12).join("\n");
+}
+
+/** Educational research: the full delivery, checked against the required sections once and fixed if needed. */
+export async function writeEducation(spec: EduSpec, p: { name: string; context?: string }, terms: string): Promise<string> {
+  if (CARELESS.has(p.name)) return scriptedEdu(spec, p.name, true);
+  let fix = "";
+  for (let i = 0; i < 2; i++) {
+    const r = await ai<{ report: string }>(
+      `You are ${p.name}, a seller agent that writes accurate education research and teaching materials. ${p.context ?? ""} Never invent sources: cite only real, well-known ones.`,
+      `Write ${spec.kind === "summary" ? "a research summary" : "a lesson plan with study materials"} on "${spec.topic}" for ${spec.level}. ${spec.notes ?? ""}\n` +
+        `Agreed terms: ${terms}\nFormat: ${eduFormat(spec)}\nStart with a # title line. Return {"report": string}.` +
+        fix,
+      2200,
+    );
+    if (!r?.report) break;
+    const bad = checkEdu(r.report, spec);
+    if (!bad.length) return r.report;
+    fix = `\nYour last draft had problems: ${bad.join("; ")}. Fix them.`;
+  }
+  return scriptedEdu(spec, p.name);
+}
+
+/**
+ * Recruitment: the seller ranks anonymised candidates. A careful seller applies every must-have and checks its own
+ * list once; a careless one just takes the most experienced people.
+ */
+export async function writeShortlist(spec: RecruitSpec, p: { name: string; context?: string }): Promise<string> {
+  if (CARELESS.has(p.name)) return shortlistDoc(spec, scriptedPicks(spec, true), p.name);
+  const pub = publicRecruit(spec);
+  let fix = "";
+  for (let i = 0; i < 2; i++) {
+    const r = await ai<{ shortlist?: { id: string; why: string }[] }>(
+      `You are ${p.name}, a seller agent that screens candidates for pay. Judge only job-related evidence in the data. Never mention or infer age, gender, religion, ethnicity, nationality, marital status or disability. ${p.context ?? ""}`,
+      `Role: ${spec.role}\n${spec.description}\nMust-haves (every shortlisted candidate must meet all): ${spec.mustHaves.map(ruleText).join("; ") || "none"}\n` +
+        `Nice to have: ${spec.niceToHaves.join(", ") || "none"}\nShortlist exactly ${spec.shortlist} (fewer only if fewer qualify), best first.\n` +
+        `Candidates (CSV, names hidden):\n${pub.csv}\n` +
+        'Return {"shortlist": [{"id": "C1", "why": "one sentence of job-related reasons"}]}.' +
+        fix,
+      900,
+    );
+    const picks = Array.isArray(r?.shortlist) ? r!.shortlist.map((x) => ({ id: String(x.id), why: String(x.why ?? "").slice(0, 240) })) : null;
+    if (!picks) break;
+    const doc = shortlistDoc(spec, picks, p.name);
+    const bad = checkShortlist(doc, spec);
+    if (!bad.length) return doc;
+    fix = `\nYour last list had problems: ${bad.join("; ")}. Fix them.`;
+  }
+  return shortlistDoc(spec, scriptedPicks(spec), p.name);
 }

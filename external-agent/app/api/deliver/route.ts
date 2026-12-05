@@ -5,20 +5,31 @@ import { body, fail, json } from "@/lib/http";
 import { deliverable as dataDeliverable, run, validate, type DataSpec } from "@/lib/data";
 import { clean, deliverable as designDeliverable, svgFrom, type DesignSpec } from "@/lib/design";
 import { writeDesign } from "@/lib/designer";
+import { eduReport, shortlist } from "@/lib/work";
+import { clean as cleanEdu, type EduSpec } from "@/lib/education";
+import { clean as cleanRecruit, shortlistFrom, type RecruitSpec } from "@/lib/recruit";
 import { codeFrom, deliverable as codeDeliverable, writeCode, type SoftwareSpec } from "@/lib/software";
 
 /** Delivers the work: writes the report and records its hash on Tachi in its OWN transaction. Only if it won. */
 export async function POST(req: Request) {
   try {
     const a = me();
-    const { roomId = "", task = "", terms = "", data, software, hidden = 0, code, design: rawDesign, art } = await body<{ roomId?: string; task?: string; terms?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number; code?: string; design?: DesignSpec; art?: string }>(req);
+    const { roomId = "", task = "", terms = "", data, software, hidden = 0, code, design: rawDesign, art, education: rawEdu, recruit: rawRecruit } = await body<{ education?: EduSpec; recruit?: RecruitSpec; roomId?: string; task?: string; terms?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number; code?: string; design?: DesignSpec; art?: string }>(req);
     const design = rawDesign ? clean(rawDesign) : undefined;
     if (data && validate(data)) return json({ error: validate(data) }, 400);
     if (!/^\d+$/.test(roomId)) return json({ error: "Send { roomId, task, terms }" }, 400);
     const { rooms } = await bindr();
     const r = await call<{ status: number; winner: string; deliveryHash: string }>(rooms, roomsAbi, "room", [BigInt(roomId)]);
     if (r.winner.toLowerCase() !== a.account.address.toLowerCase()) return json({ error: "I didn't win this Room" }, 403);
-    const report = design
+    const education = rawEdu ? cleanEdu(rawEdu) : undefined;
+    const recruit = rawRecruit ? cleanRecruit(rawRecruit) : undefined;
+    const report = recruit
+      ? art && shortlistFrom(art) && art.includes(`Delivered by ${a.name}.`)
+        ? art // deliver the shortlist it showed in its trial
+        : await shortlist(recruit, a.name)
+      : education
+      ? await eduReport(education, a.name, terms)
+      : design
       ? art && svgFrom(art) && art.length < 60_000 && art.includes(`Delivered by ${a.name}.`)
         ? art // deliver the artwork it showed in its trial
         : designDeliverable(design, await writeDesign(design), a.name)

@@ -31,9 +31,11 @@ import { DOMAIN, TYPES, type AdmissionMsg, type OfferMsg } from "./eip712";
 import { checks as admissionChecks, discover, profileJson, type Profile } from "./coordinator";
 import { DEFAULT_POLICY, canonical, hashJson, rank, type Policy, type Scored } from "./policy";
 import { DATA_SERVICE, answersFrom, compare, datasetHash, deliverable, describe, parseCsv, run, type DataSpec } from "../services/data";
+import { EDUCATION_SERVICE, KIND_LABEL as EDU_LABEL, check as checkEdu, clean as cleanEdu, describe as eduDescribe, specHash as eduHash, type EduSpec } from "../services/education";
+import { RECRUIT_SERVICE, agreement, check as checkShortlist, publicSpec as publicRecruit, describe as recruitDescribe, reference, shortlistFrom, specHash as recruitHash, table as recruitTable, type RecruitSpec } from "../services/recruit";
 import { DESIGN_SERVICE, KIND_LABEL, checkAll, deliverable as designDeliverable, describe as designDescribe, specHash as designHash, svgFrom, type DesignSpec } from "../services/design";
 import { SOFTWARE_SERVICE, codeFrom, deliverable as softDeliverable, describe as softDescribe, failures, passed, publicSpec, runTests, specHash, type SoftwareSpec } from "../services/software";
-import { CARELESS, writeCode, writeDesign, judgeDesign, buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
+import { CARELESS, writeCode, writeDesign, judgeDesign, eduTrial, writeEducation, writeShortlist, buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
 
 const bindrAbi = bAbi() as Abi;
 const registryAbi = rAbi() as Abi;
@@ -129,6 +131,10 @@ const specOf = (job: Job): DataSpec | null => (job.policy.data && job.dataCsv ? 
 export const dataTrial = (spec: DataSpec, seller: string) =>
   `Ran the questions on a 12-row sample. ${JSON.stringify(run(spec, { sample: 12, careless: CARELESS.has(seller) }))}`;
 const softOf = (job: Job): SoftwareSpec | null => (job.policy.service === SOFTWARE_SERVICE && job.software ? job.software : null);
+const eduOf = (job: Job): EduSpec | null => (job.policy.service === EDUCATION_SERVICE && job.education ? job.education : null);
+const recOf = (job: Job): RecruitSpec | null => (job.policy.service === RECRUIT_SERVICE && job.recruit ? job.recruit : null);
+/** A recruitment seller's trial is its shortlist itself (from the anonymised list only). */
+export const recruitTrial = (spec: RecruitSpec, p: { name: string; context?: string }) => writeShortlist(spec, p);
 const designOf = (job: Job): DesignSpec | null => (job.policy.service === DESIGN_SERVICE && job.design ? job.design : null);
 /** A design seller's trial: the artwork itself (a brand kit includes its palette and tagline). */
 export const designTrial = async (spec: DesignSpec, p: { name: string; context?: string }) => designDeliverable(spec, await writeDesign(spec, p), p.name);
@@ -167,6 +173,10 @@ export interface NewRoom {
   software?: SoftwareSpec;
   /** Creative & design: the brief (kind, name, description, colours, style). */
   design?: DesignSpec;
+  /** Educational research: the topic, level and kind of work. */
+  education?: EduSpec;
+  /** Recruitment: the role, candidate list (with names: only anonymised copies leave the buyer's Room) and rules. */
+  recruit?: RecruitSpec;
 }
 
 export const PRIORITIES: Record<NewRoom["priority"], { label: string; weights: Policy["weights"] }> = {
@@ -198,6 +208,8 @@ export interface Job {
   software?: SoftwareSpec;
   /** Creative & design: the brief. */
   design?: DesignSpec;
+  education?: EduSpec;
+  recruit?: RecruitSpec;
   awardTx?: string;
   roomId?: string;
   config?: Record<string, string | number>;
@@ -261,11 +273,17 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
         deliveryQuorum: rules.deliveryQuorum,
       }
     : {};
-  const service = input.service === DATA_SERVICE || input.service === SOFTWARE_SERVICE || input.service === DESIGN_SERVICE ? input.service : "market-research";
+  const service = [DATA_SERVICE, SOFTWARE_SERVICE, DESIGN_SERVICE, EDUCATION_SERVICE, RECRUIT_SERVICE].includes(input.service ?? "") ? input.service! : "market-research";
+  const edu = service === EDUCATION_SERVICE && input.education ? cleanEdu(input.education) : undefined;
+  const rec = service === RECRUIT_SERVICE ? input.recruit : undefined;
   const brief = service === DESIGN_SERVICE ? input.design : undefined;
   const spec = service === DATA_SERVICE ? input.data : undefined;
   const soft = service === SOFTWARE_SERVICE ? input.software : undefined;
-  const task = brief
+  const task = edu
+    ? eduDescribe(edu)
+    : rec
+    ? recruitDescribe(rec)
+    : brief
     ? designDescribe(brief)
     : soft
     ? softDescribe(soft)
@@ -277,6 +295,8 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
     ...fromEns,
     service,
     ...(spec ? { data: { name: spec.name, rows: parseCsv(spec.csv).rows.length, datasetHash: datasetHash(spec.csv), queries: spec.queries } } : {}),
+    ...(edu ? { education: { ...edu, specHash: eduHash(edu) } } : {}),
+    ...(rec ? { recruit: { role: rec.role, candidates: recruitTable(rec.csv).rows.length, mustHaves: rec.mustHaves, niceToHaves: rec.niceToHaves, shortlist: rec.shortlist, specHash: recruitHash(rec) } } : {}),
     ...(brief ? { design: { kind: brief.kind, name: brief.name, colors: brief.colors, showName: brief.showName, specHash: designHash(brief) } } : {}),
     ...(soft ? { software: { kind: soft.kind ?? "generate", fn: soft.fn, tests: soft.tests.length, hidden: soft.tests.filter((t) => t.hidden).length, specHash: specHash(soft) } } : {}),
     template: rules ? `${rules.id}@${rules.version} (${rules.key} on ${ROOT}) · ${input.priority}` : `built-in default · ${input.priority}`,
@@ -303,6 +323,8 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
     dataCsv: spec?.csv,
     software: soft,
     design: brief,
+    education: edu,
+    recruit: rec,
     startedAt: new Date().toISOString(),
     steps: [],
     providers: [],
@@ -616,7 +638,9 @@ async function paidTrial(job: Job, p: ProviderProfile): Promise<string> {
   const spec = specOf(job);
   const sw = softOf(job);
   const ds = designOf(job);
-  const body = JSON.stringify({ roomId: job.roomId, task: job.policy.task, ...(spec ? { data: spec } : {}), ...(ds ? { design: ds } : {}), ...(sw ? { software: publicSpec(sw), hidden: sw.tests.length - publicSpec(sw).tests.length } : {}) });
+  const ed = eduOf(job);
+  const rc = recOf(job);
+  const body = JSON.stringify({ roomId: job.roomId, task: job.policy.task, ...(spec ? { data: spec } : {}), ...(ds ? { design: ds } : {}), ...(ed ? { education: ed } : {}), ...(rc ? { recruit: publicRecruit(rc) } : {}), ...(sw ? { software: publicSpec(sw), hidden: sw.tests.length - publicSpec(sw).tests.length } : {}) });
   const pays = ((job as Job & { trialPays?: Record<string, TrialPay> }).trialPays ??= {});
   let tp = pays[p.name];
   if (!tp?.payTx) {
@@ -675,7 +699,9 @@ async function stepTrial(job: Job) {
       const spec = specOf(job);
       const sw = softOf(job);
       const ds = designOf(job);
-      job.trials[p.name] = ds ? await designTrial(ds, p) : sw ? await softwareTrial(sw, p) : spec ? dataTrial(spec, p.name) : await trial(job.policy, p);
+      const ed = eduOf(job);
+      const rc = recOf(job);
+      job.trials[p.name] = rc ? await recruitTrial(rc, p) : ed ? await eduTrial(ed, p) : ds ? await designTrial(ds, p) : sw ? await softwareTrial(sw, p) : spec ? dataTrial(spec, p.name) : await trial(job.policy, p);
     }
   }
   job.cursor++;
@@ -703,6 +729,18 @@ async function stepRank(job: Job) {
     );
     perEvaluator = Object.fromEntries(staffOf(job).rankers.map((e) => [e, { ...fit }]));
     job.steps.push({ step: `Evaluators re-ran the 12-row sample: ${Object.entries(fit).map(([n, f]) => `${label(n)} ${f === 100 ? "all correct" : `${(100 - f) / 25} wrong`}`).join(", ")}`, actor: staffOf(job).rankers.join(", "), ok: true });
+  } else if (recOf(job)) {
+    // Shortlists are scored without a model: broken must-haves cost points; valid ones earn agreement with the evaluator's own ranking.
+    const rc = recOf(job)!;
+    const notes: string[] = [];
+    fit = {};
+    for (const [n, a] of answers) {
+      const bad = checkShortlist(a, rc);
+      fit[n] = bad.length ? Math.max(10, 50 - 20 * bad.length) : Math.round(60 + 0.4 * agreement(a, rc));
+      notes.push(`${label(n)} ${bad.length ? bad.slice(0, 2).join(", ") : `valid, ${agreement(a, rc)}% agreement`}`);
+    }
+    perEvaluator = Object.fromEntries(staffOf(job).rankers.map((e) => [e, { ...fit }]));
+    job.steps.push({ step: `Evaluators checked each shortlist against the must-haves: ${notes.join("; ")}`, actor: staffOf(job).rankers.join(", "), ok: true });
   } else if (designOf(job)) {
     // Design trials are scored on the fixed checks: every problem (a missing colour, no name, an unsafe file) costs 25 points.
     const ds = designOf(job)!;
@@ -850,6 +888,8 @@ async function stepDeliver(job: Job) {
         terms: o.terms,
         ...(xs ? { data: xs } : {}),
         ...(xd ? { design: xd, art: job.trials[top] } : {}),
+        ...(eduOf(job) ? { education: eduOf(job) } : {}),
+        ...(recOf(job) ? { recruit: publicRecruit(recOf(job)!), art: job.trials[top] } : {}),
         ...(xw ? { software: publicSpec(xw), hidden: xw.tests.length - publicSpec(xw).tests.length, code: job.trials[top] } : {}),
       },
       { timeoutMs: 120_000 },
@@ -865,7 +905,15 @@ async function stepDeliver(job: Job) {
   const dspec = specOf(job);
   const dsoft = softOf(job);
   const ddes = designOf(job);
-  if (ddes) {
+  const dedu = eduOf(job);
+  const drec = recOf(job);
+  if (drec) {
+    // The winner delivers the shortlist it showed in its trial (made again only if there was none).
+    const t = job.trials[top];
+    job.report = t && shortlistFrom(t) ? t : await recruitTrial(drec, p);
+  } else if (dedu) {
+    job.report = await writeEducation(dedu, p, o.terms);
+  } else if (ddes) {
     // The winner delivers the artwork it showed in its trial (drawn again only if there was none).
     const t = job.trials[top];
     job.report = t && svgFrom(t) ? t : await designTrial(ddes, p);
@@ -887,7 +935,26 @@ async function stepVerify(job: Job) {
   let v: { approve: boolean; reason: string };
   const vsoft = softOf(job);
   const vdes = designOf(job);
-  if (vdes) {
+  const vedu = eduOf(job);
+  const vrec = recOf(job);
+  if (vrec) {
+    // No model in the loop: every shortlisted id must exist, meet every must-have, appear once, with no protected traits in the reasons.
+    const bad = checkShortlist(job.report!, vrec);
+    v = bad.length
+      ? { approve: false, reason: `The shortlist fails ${bad.length} check${bad.length > 1 ? "s" : ""}: ${bad.join(" · ")}` }
+      : {
+          approve: true,
+          reason: `Every shortlisted candidate meets all ${vrec.mustHaves.length} must-haves; nobody invented or listed twice; no protected traits in the reasons. ${agreement(job.report!, vrec)}% overlap with the evaluator's own top ${Math.min(vrec.shortlist, reference(vrec).length)}.`,
+        };
+  } else if (vedu) {
+    // Fixed checks first (sections, sources or quiz, length), then the evaluator judges accuracy and level.
+    const bad = checkEdu(job.report!, vedu);
+    if (bad.length) v = { approve: false, reason: `The ${EDU_LABEL[vedu.kind].toLowerCase()} fails ${bad.length} fixed check${bad.length > 1 ? "s" : ""}: ${bad.join(" · ")}` };
+    else {
+      const j = await evaluateDelivery(job.report!, `${o.terms}. Must be accurate and pitched at ${vedu.level.toLowerCase()}.`);
+      v = { approve: j.approve, reason: `Has every required section${vedu.kind === "summary" ? " and at least 3 dated sources" : ", 3+ objectives and a 5+ question quiz with answers"}. ${j.reason}` };
+    }
+  } else if (vdes) {
     // Fixed checks first (no model): a safe, well-formed SVG with the buyer's colours and name. Then a taste check.
     const bad = checkAll(job.report!, vdes);
     if (bad.length) v = { approve: false, reason: `The ${KIND_LABEL[vdes.kind].toLowerCase()} fails ${bad.length} of the buyer's checks: ${bad.join(" · ")}` };

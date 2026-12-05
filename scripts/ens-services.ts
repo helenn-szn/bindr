@@ -77,6 +77,18 @@ const rules = [
     service: "design",
     verification: "fixed checks first (a safe self-contained SVG, every requested colour, the name when asked, a palette and tagline for brand kits), then the delivery evaluator judges fit to the brief",
   },
+  {
+    ...base,
+    id: "education",
+    service: "education",
+    verification: "fixed checks first (every required section; 3+ dated sources for a summary; 3+ objectives and a 5+ question quiz with answers for a lesson; length), then the delivery evaluator judges accuracy and level",
+  },
+  {
+    ...base,
+    id: "recruitment",
+    service: "recruitment",
+    verification: "deterministic: sellers see anonymised candidates; every shortlisted id must exist, meet every must-have and appear once, and the reasons must not mention protected traits",
+  },
 ];
 
 console.log(`\n[1/2] Rulebooks on ${root}`);
@@ -88,14 +100,14 @@ for (const rule of rules) {
 
 console.log("\n[2/2] What each of Bindr's sellers sells");
 const SELLS: Record<string, string> = {
-  insight: "market-research,software",
-  oracle: "market-research,software,design",
-  atlas: "market-research,data-processing,design",
-  nexus: "market-research,data-processing,software,design",
-  scout: "market-research,data-processing,software,design",
+  insight: "market-research,software,education",
+  oracle: "market-research,software,design,recruitment",
+  atlas: "market-research,data-processing,design,education,recruitment",
+  nexus: "market-research,data-processing,software,design,education,recruitment",
+  scout: "market-research,data-processing,software,design,education,recruitment",
 };
 // People's own sellers on their own servers sell everything their card lists (written with the registrar key).
-const PEOPLE: Record<string, string> = { freelance: "market-research,data-processing,software,design" };
+const PEOPLE: Record<string, string> = { freelance: "market-research,data-processing,software,design,education,recruitment" };
 for (const [label, services] of Object.entries(PEOPLE)) {
   const name = `${label}.${root}`;
   const resolver = (await pub.getEnsResolver({ name: normalize(name) }).catch(() => null)) as Address | null;

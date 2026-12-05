@@ -9,6 +9,10 @@ import { Avatar } from "./Avatar";
 import { DataSpecEditor } from "./DataSpecEditor";
 import { SoftwareSpecEditor } from "./SoftwareSpecEditor";
 import { DesignSpecEditor } from "./DesignSpecEditor";
+import { EducationEditor } from "./EducationEditor";
+import { RecruitEditor } from "./RecruitEditor";
+import { EDUCATION_SERVICE, type EduKind, type EduSpec } from "@/lib/services/education";
+import { RECRUIT_SERVICE, SAMPLE_RECRUIT, type RecruitSpec } from "@/lib/services/recruit";
 import { FlowPicker, type FlowOption } from "./FlowPicker";
 import { SOFTWARE_PRESETS, SOFTWARE_SERVICE, type SoftwareKind, type SoftwareSpec } from "@/lib/services/software";
 import { DESIGN_SERVICE, SAMPLE_DESIGN, SAMPLE_IMAGE, type DesignKind, type DesignSpec } from "@/lib/services/design";
@@ -22,7 +26,7 @@ const PRIORITIES = [
 ] as const;
 export type CrewMember = { label: string; name: string; title: string; availability: string | null; service?: string | null; people?: string | null };
 /** Every kind of work a Room can buy, grouped for the dropdown. Each maps to a service sellers list on ENS. */
-type Flow = FlowOption & { service: string; code?: SoftwareKind; design?: DesignKind };
+type Flow = FlowOption & { service: string; code?: SoftwareKind; design?: DesignKind; edu?: EduKind };
 const FLOWS: Flow[] = [
   { icon: "research", short: "Reports on a market or topic", id: "research", group: "Research & data", label: "Market research", hint: "A written report on a market or topic, judged against what you asked for.", service: "market-research" },
   { icon: "data", short: "Exact answers from your spreadsheet", id: "data", group: "Research & data", label: "Spreadsheet answers", hint: "Totals, averages and top lists from your spreadsheet. Every answer is re-checked before payment.", service: DATA_SERVICE },
@@ -32,6 +36,9 @@ const FLOWS: Flow[] = [
   { icon: "logo", short: "A logo in your colours", id: "design-logo", group: "Creative & design", label: "Logo design", hint: "A logo as a vector file (SVG) in your colours. Downloads as SVG or PNG.", service: DESIGN_SERVICE, design: "logo" },
   { icon: "image", short: "A vector illustration from your description", id: "design-image", group: "Creative & design", label: "Image generation", hint: "An illustration drawn as vector art (SVG) from your description. Downloads as SVG or PNG.", service: DESIGN_SERVICE, design: "image" },
   { icon: "brand", short: "Logo, palette, tagline and fonts", id: "design-brand", group: "Creative & design", label: "Branding", hint: "A brand kit: logo, colour palette, tagline and fonts.", service: DESIGN_SERVICE, design: "brand" },
+  { icon: "edu", short: "What the evidence says, with sources", id: "edu-summary", group: "Education", label: "Research summary", hint: "A sourced summary of the evidence on an education question, with what it means for teaching.", service: EDUCATION_SERVICE, edu: "summary" },
+  { icon: "lesson", short: "Objectives, activities, notes and a quiz", id: "edu-lesson", group: "Education", label: "Lesson plan & study materials", hint: "A lesson plan for your level: objectives, a timed outline, activities, study notes and a quiz with answers.", service: EDUCATION_SERVICE, edu: "lesson" },
+  { icon: "people", short: "A fair shortlist from your candidates", id: "recruit", group: "Recruitment", label: "Candidate screening", hint: "Sellers rank your candidates against your must-haves. Names and personal details are hidden from them.", service: RECRUIT_SERVICE },
 ];
 const presetFor = (k: SoftwareKind) => SOFTWARE_PRESETS.find((p) => p.kind === k)!.spec;
 
@@ -90,9 +97,14 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const service = flow.service;
   const [design, setDesign] = useState<DesignSpec>(SAMPLE_DESIGN);
   const isDesign = service === DESIGN_SERVICE;
+  const [edu, setEdu] = useState<EduSpec>({ kind: "summary", topic: "", level: "Secondary school" });
+  const isEdu = service === EDUCATION_SERVICE;
+  const [recruit, setRecruit] = useState<RecruitSpec>(SAMPLE_RECRUIT);
+  const isRecruit = service === RECRUIT_SERVICE;
   const pickFlow = (id: string) => {
     const f = FLOWS.find((x) => x.id === id)!;
     setFlowId(id);
+    if (f.edu) setEdu((e) => ({ ...e, kind: f.edu! }));
     if (f.code && software.kind !== f.code && (software.kind ?? "generate") !== f.code) setSoftware(presetFor(f.code));
     if (f.design)
       setDesign((d) => {
@@ -128,7 +140,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       const r = await fetch("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ service, ...(isData ? { data: spec } : {}), ...(isSoftware ? { software } : {}), ...(isDesign ? { design } : {}), task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined, ...own }),
+        body: JSON.stringify({ service, ...(isData ? { data: spec } : {}), ...(isSoftware ? { software } : {}), ...(isDesign ? { design } : {}), ...(isEdu ? { education: edu } : {}), ...(isRecruit ? { recruit } : {}), task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined, ...own }),
       });
       const text = await r.text();
       let body: { error?: string; job?: { id: string; policy: { task: string }; startedAt: string }; mac?: string };
@@ -156,7 +168,11 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       <label htmlFor="flow">What are you buying?</label>
       <FlowPicker options={FLOWS} value={flowId} onChange={pickFlow} />
       <p className="small muted flowhint">{flow.hint}</p>
-      {isDesign ? (
+      {isEdu ? (
+        <EducationEditor spec={edu} onChange={setEdu} />
+      ) : isRecruit ? (
+        <RecruitEditor spec={recruit} onChange={setRecruit} />
+      ) : isDesign ? (
         <DesignSpecEditor spec={design} onChange={setDesign} />
       ) : isSoftware ? (
         <SoftwareSpecEditor key={flow.code} kind={flow.code!} spec={software} onChange={setSoftware} />

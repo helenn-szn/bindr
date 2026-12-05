@@ -6,6 +6,8 @@ import { rulebook } from "@/lib/rulebook";
 import { roomMessage } from "@/lib/messages";
 import { DATA_SERVICE, validate, type DataSpec } from "@/lib/services/data";
 import { SOFTWARE_SERVICE, validate as validateSoftware, type SoftwareSpec } from "@/lib/services/software";
+import { EDUCATION_SERVICE, clean as cleanEdu, validate as validateEdu, type EduSpec } from "@/lib/services/education";
+import { RECRUIT_SERVICE, clean as cleanRecruit, validate as validateRecruit, type RecruitSpec } from "@/lib/services/recruit";
 import { DESIGN_SERVICE, clean as cleanDesign, validate as validateDesign, type DesignSpec } from "@/lib/services/design";
 
 const created: number[] = [];
@@ -25,11 +27,21 @@ async function handle(req: Request) {
   const notReady = ready();
   if (notReady) return Response.json({ error: notReady }, { status: 503 });
   const body = (await req.json()) as Partial<NewRoom> & { buyerSig?: Hex; issuedAt?: number };
-  const service = body.service === DATA_SERVICE || body.service === SOFTWARE_SERVICE || body.service === DESIGN_SERVICE ? body.service : "market-research";
+  const service = [DATA_SERVICE, SOFTWARE_SERVICE, DESIGN_SERVICE, EDUCATION_SERVICE, RECRUIT_SERVICE].includes(String(body.service)) ? String(body.service) : "market-research";
   let data: DataSpec | undefined;
   let software: SoftwareSpec | undefined;
   let design: DesignSpec | undefined;
-  if (service === DESIGN_SERVICE) {
+  let education: EduSpec | undefined;
+  let recruit: RecruitSpec | undefined;
+  if (service === EDUCATION_SERVICE) {
+    education = body.education ? cleanEdu(body.education as EduSpec) : undefined;
+    const bad = education ? validateEdu(education) : "Describe the topic and pick a level.";
+    if (bad) return Response.json({ error: bad }, { status: 400 });
+  } else if (service === RECRUIT_SERVICE) {
+    recruit = body.recruit ? cleanRecruit(body.recruit as RecruitSpec) : undefined;
+    const bad = recruit ? validateRecruit(recruit) : "Add the role and a candidate list.";
+    if (bad) return Response.json({ error: bad }, { status: 400 });
+  } else if (service === DESIGN_SERVICE) {
     design = body.design ? cleanDesign(body.design as DesignSpec) : undefined;
     const bad = design ? validateDesign(design) : "Describe what you want designed.";
     if (bad) return Response.json({ error: bad }, { status: 400 });
@@ -89,6 +101,8 @@ async function handle(req: Request) {
     data,
     software,
     design,
+    education,
+    recruit,
     task: String(body.task ?? ""),
     minPrice: min,
     maxPrice: max,

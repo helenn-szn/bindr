@@ -8,6 +8,7 @@ import { Avatar } from "./Avatar";
 import { RoomTimeline } from "./RoomTimeline";
 import { TachiLive } from "./TachiLive";
 import type { Run } from "@/lib/data";
+import { namesOf, shortlistFrom, type RecruitSpec } from "@/lib/services/recruit";
 
 type Job = Run & {
   id: string;
@@ -19,7 +20,32 @@ type Job = Run & {
   staff?: { buyer: string };
   providers: { name: string; owner?: string; endpoint?: string }[];
   attempts: number;
+  recruit?: RecruitSpec;
+  report?: string;
 };
+
+/** Recruitment: the shortlist with names put back, in this browser only (the report on Tachi has ids, never names). */
+function NamedShortlist({ j }: { j: Job }) {
+  if (!j.recruit || !j.report) return null;
+  const ids = shortlistFrom(j.report);
+  if (!ids?.length) return null;
+  const names = namesOf(j.recruit.csv);
+  const why = Object.fromEntries([...j.report.matchAll(/^\d+\.\s+\*\*(C\d+)\*\*:\s*(.+)$/gm)].map((m) => [m[1], m[2]]));
+  return (
+    <div className="card">
+      <span className="cardtitle">Your shortlist, with names</span>
+      <p className="small muted" style={{ margin: "4px 0 10px" }}>Only your browser knows these names. Sellers and the report on Tachi only ever saw ids.</p>
+      <ol className="namedlist">
+        {ids.map((id) => (
+          <li key={id}>
+            <b>{names[id] ?? id}</b> <span className="mono small muted">{id}</span>
+            {why[id] && <div className="small muted">{why[id]}</div>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
 
 function headline(j: Job) {
   const n = j.providers?.length ?? 0;
@@ -136,6 +162,7 @@ export function LiveRoom({ id }: { id: string }) {
     return (
       <div className="stackg liveroom">
         {head}
+        <NamedShortlist j={j} />
         {j.steps.length > 0 && <RoomView key="done" run={j} hideProgress hideTimeline initialTab="overview" />}
       </div>
     );

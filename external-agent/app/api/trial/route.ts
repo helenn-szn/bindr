@@ -5,6 +5,9 @@ import { run, validate, type DataSpec } from "@/lib/data";
 import { writeCode, type SoftwareSpec } from "@/lib/software";
 import { clean, deliverable as designDeliverable, validate as validateDesign, type DesignSpec } from "@/lib/design";
 import { writeDesign } from "@/lib/designer";
+import { eduPreview, shortlist } from "@/lib/work";
+import { clean as cleanEdu, validate as validateEdu, type EduSpec } from "@/lib/education";
+import { clean as cleanRecruit, type RecruitSpec } from "@/lib/recruit";
 import { NETWORK, SCHEME, decodeHeader, encodeHeader, ticketFor, verifyPayment, type PaymentPayload, type Requirements } from "@/lib/x402";
 
 const PRICE = BigInt(process.env.TRIAL_SATS ?? 200);
@@ -14,7 +17,11 @@ const hits: number[] = [];
 export async function POST(req: Request) {
   try {
     const a = me();
-    const { roomId = "", task = "", data, software, hidden = 0, design: rawDesign } = await body<{ roomId?: string; task?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number; design?: DesignSpec }>(req);
+    const { roomId = "", task = "", data, software, hidden = 0, design: rawDesign, education: rawEdu, recruit: rawRecruit } = await body<{ roomId?: string; task?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number; design?: DesignSpec; education?: EduSpec; recruit?: RecruitSpec }>(req);
+    const education = rawEdu ? cleanEdu(rawEdu) : undefined;
+    const recruit = rawRecruit ? cleanRecruit(rawRecruit) : undefined;
+    if (education && (!a.services.includes("education") || validateEdu(education))) return json({ error: validateEdu(education) ?? "I don't do education work" }, 400);
+    if (recruit && !a.services.includes("recruitment")) return json({ error: "I don't do recruitment" }, 400);
     const design = rawDesign ? clean(rawDesign) : undefined;
     if (design && !a.services.includes("design")) return json({ error: "I don't sell design" }, 400);
     if (design && validateDesign(design)) return json({ error: validateDesign(design) }, 400);
@@ -55,6 +62,8 @@ export async function POST(req: Request) {
     // Data processing: run the questions on a 12-row sample with this agent's own tool.
     if (data) return json({ answer: `Ran the questions on a 12-row sample. ${JSON.stringify(run(data, { sample: 12 }))}`, paid: v.paid.toString(), transaction: v.hash }, 200, receipt);
     // Software: write the function (with the owner's own model key).
+    if (education) return json({ answer: await eduPreview(education, a.name), paid: v.paid.toString(), transaction: v.hash }, 200, receipt);
+    if (recruit) return json({ answer: await shortlist(recruit, a.name), paid: v.paid.toString(), transaction: v.hash }, 200, receipt);
     if (design) return json({ answer: designDeliverable(design, await writeDesign(design), a.name), paid: v.paid.toString(), transaction: v.hash }, 200, receipt);
     if (software) return json({ answer: "```js\n" + (await writeCode(software, Number(hidden) || 0)) + "\n```", paid: v.paid.toString(), transaction: v.hash }, 200, receipt);
     const topic = task.split(/[.:]/)[0].slice(0, 80);

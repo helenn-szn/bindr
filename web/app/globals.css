@@ -1280,3 +1280,17 @@ html { color-scheme: dark; }
 .askq-idea:hover { border-color: var(--primary); }
 .askq-idea.plus { color: var(--primary); border-style: dashed; }
 @media (max-width: 640px) { .askq-read, .askq-menus { margin-left: 0; } }
+/* delivered report: tables, notes, evaluator JSON tucked away */
+.reportkv { border-collapse: collapse; width: 100%; max-width: 520px; margin: 2px 0 14px; font-variant-numeric: tabular-nums; }
+.reportkv td { padding: 7px 12px; border-bottom: 1px solid var(--line-2); }
+.reportkv td:last-child { text-align: right; font-weight: 600; color: var(--text); }
+.reportkv tr:nth-child(odd) td { background: rgba(255,255,255,.025); }
+.reportnote { font: 400 12px var(--mono); color: var(--muted); margin: -4px 0 10px !important; }
+.reportjson { margin: 18px 0 10px; }
+.reportjson summary { cursor: pointer; font: 400 12px var(--mono); color: var(--muted); margin-bottom: 8px; }
+/* recruitment */
+.hiddencol { color: var(--muted); text-decoration: line-through; opacity: .55; }
+.hidetag { text-decoration: line-through; opacity: .7; }
+.dq .rvalue { width: 140px; padding: 7px 10px; font-size: 13.5px; }
+.namedlist { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.namedlist b { font-weight: 600; }

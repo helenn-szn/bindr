@@ -1,6 +1,9 @@
 import { agent, canSign, unseal } from "@/lib/engine/keys";
 import { trial } from "@/lib/engine/agents";
-import { dataTrial, designTrial, softwareTrial } from "@/lib/engine/job";
+import { dataTrial, designTrial, recruitTrial, softwareTrial } from "@/lib/engine/job";
+import { eduTrial } from "@/lib/engine/agents";
+import { clean as cleanEdu, validate as validateEdu, type EduSpec } from "@/lib/services/education";
+import { clean as cleanRecruit, type RecruitSpec } from "@/lib/services/recruit";
 import { clean as cleanDesign, validate as validateDesign, type DesignSpec } from "@/lib/services/design";
 import type { SoftwareSpec } from "@/lib/services/software";
 import { validate, type DataSpec } from "@/lib/services/data";
@@ -23,7 +26,7 @@ const hits: number[] = [];
 export async function POST(req: Request, { params }: { params: Promise<{ label: string }> }) {
   try {
     const { label } = await params;
-    const body = (await req.json().catch(() => ({}))) as { roomId?: string; task?: string; data?: DataSpec; software?: SoftwareSpec; design?: DesignSpec; hidden?: number };
+    const body = (await req.json().catch(() => ({}))) as { roomId?: string; task?: string; data?: DataSpec; software?: SoftwareSpec; design?: DesignSpec; education?: EduSpec; recruit?: RecruitSpec; hidden?: number };
     const roomId = String(body.roomId ?? "");
     const task = String(body.task ?? "").slice(0, 600);
     if (!/^\d+$/.test(roomId) || task.length < 8) return Response.json({ error: "Send { roomId, task }." }, { status: 400 });
@@ -72,6 +75,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ label: 
       const s = STYLES[(JSON.parse(unseal(sealed) ?? "{}") as { style?: Style }).style as Style];
       if (s) style = { floor: s.floor, open: s.open };
     } catch {}
+    const paidReply = (answer: string) =>
+      Response.json({ answer, paid: v.paid.toString(), transaction: v.hash }, { headers: { "X-PAYMENT-RESPONSE": encodeHeader({ success: true, transaction: v.hash, network: NETWORK, payer: v.payer }) } });
+    // Educational research: a preview of the findings or the lesson's objectives.
+    if (body.education) {
+      const e = cleanEdu(body.education);
+      const bad = validateEdu(e);
+      if (bad) return Response.json({ error: bad }, { status: 400 });
+      return paidReply(await eduTrial(e, { name: a.name, context: a.context ?? "" }));
+    }
+    // Recruitment: Bindr sends only the anonymised list (ids, no names); the seller returns its shortlist.
+    if (body.recruit) return paidReply(await recruitTrial(cleanRecruit(body.recruit), { name: a.name, context: a.context ?? "" }));
     // A design Room sends the brief: the seller draws the artwork.
     if (body.design) {
       const d = cleanDesign(body.design);

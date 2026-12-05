@@ -74,6 +74,30 @@ for (const spec of [SAMPLE_DESIGN, SAMPLE_IMAGE, { ...SAMPLE_DESIGN, kind: "bran
   for (const [svg, what] of evil) check(`refuses an SVG with ${what}`, checkAll("```svg\n" + svg + "\n```", spec).length > 0);
 }
 
+console.log("\nEducation (research summary, lesson plan)");
+{
+  const { check: checkEdu, scripted } = await import("../web/lib/services/education.ts");
+  for (const kind of ["summary", "lesson"] as const) {
+    const spec = { kind, topic: "teaching fractions with visual models", level: "Primary school" };
+    const good = checkEdu(scripted(spec, "careful"), spec);
+    const bad = checkEdu(scripted(spec, "scout", true), spec);
+    check(`${kind}: complete work passes the fixed checks`, good.length === 0, good.join("; "));
+    check(`${kind}: work missing ${kind === "summary" ? "sources" : "the quiz"} is refused`, bad.length > 0, bad.slice(0, 2).join("; "));
+  }
+}
+
+console.log("\nRecruitment (candidate screening)");
+{
+  const { SAMPLE_RECRUIT: rs, anonymisedCsv, check: checkList, deliverable: listDoc, scriptedPicks } = await import("../web/lib/services/recruit.ts");
+  const anon = anonymisedCsv(rs.csv);
+  check("sellers never see names or emails", !/Ada Okafor|@example\.com/.test(anon) && /^id,/.test(anon));
+  check("a shortlist that meets every must-have passes", checkList(listDoc(rs, scriptedPicks(rs), "careful"), rs).length === 0);
+  const bad = checkList(listDoc(rs, scriptedPicks(rs, true), "scout"), rs);
+  check("“just take the most experienced” is refused", bad.length > 0, bad.slice(0, 2).join("; "));
+  check("an invented candidate is refused", checkList(listDoc(rs, [{ id: "C99", why: "x" }, ...scriptedPicks(rs).slice(1)], "x"), rs).some((b) => /isn't a candidate/.test(b)));
+  check("reasons mentioning a protected trait are refused", checkList(listDoc(rs, scriptedPicks(rs).map((p, i) => (i ? p : { ...p, why: "Young and energetic." })), "x"), rs).some((b) => /protected/.test(b)));
+}
+
 console.log("\nRanking");
 {
   const policy = { ...DEFAULT_POLICY, minPrice: 10_000, maxPrice: 40_000 };
