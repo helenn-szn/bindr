@@ -6,6 +6,7 @@ import { writeCode, type SoftwareSpec } from "@/lib/software";
 import { clean, deliverable as designDeliverable, validate as validateDesign, type DesignSpec } from "@/lib/design";
 import { writeDesign } from "@/lib/designer";
 import { eduPreview, shortlist } from "@/lib/work";
+import { researchTrial } from "@/lib/research";
 import { clean as cleanEdu, validate as validateEdu, type EduSpec } from "@/lib/education";
 import { clean as cleanRecruit, type RecruitSpec } from "@/lib/recruit";
 import { NETWORK, SCHEME, decodeHeader, encodeHeader, ticketFor, verifyPayment, type PaymentPayload, type Requirements } from "@/lib/x402";
@@ -14,6 +15,8 @@ const PRICE = BigInt(process.env.TRIAL_SATS ?? 200);
 const hits: number[] = [];
 
 /** The paid trial answer, behind x402. This agent creates its own Tachi payment request and checks the payment itself. */
+export const maxDuration = 120;
+
 export async function POST(req: Request) {
   try {
     const a = me();
@@ -71,7 +74,7 @@ export async function POST(req: Request) {
       `Three findings on ${topic}: (1) the top three players hold most of the activity, so entry means a niche, not a head-on fight; (2) pricing is usage-based almost everywhere, which rewards predictable plans; (3) developer tooling, not raw capacity, decides adoption. Pricing insight: a flat monthly tier undercuts usage pricing for small teams by roughly 30%.`,
       `On ${topic}: demand is concentrated in a few large buyers; switching costs are low; and incumbents compete on integrations rather than price. Pricing insight: most providers discount 20-40% for annual commitments, so quoted list prices overstate real costs.`,
     ];
-    const answer = answers[seed(`${roomId}:${a.name}`) % answers.length];
+    const answer = (await researchTrial(a.name, task)) ?? answers[seed(`${roomId}:${a.name}`) % answers.length];
     return json({ answer, paid: v.paid.toString(), transaction: v.hash }, 200, {
       "X-PAYMENT-RESPONSE": encodeHeader({ success: true, transaction: v.hash, network: NETWORK, payer: v.payer }),
     });

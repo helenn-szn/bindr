@@ -6,11 +6,17 @@ import { deliverable as dataDeliverable, run, validate, type DataSpec } from "@/
 import { clean, deliverable as designDeliverable, svgFrom, type DesignSpec } from "@/lib/design";
 import { writeDesign } from "@/lib/designer";
 import { eduReport, shortlist } from "@/lib/work";
+import { researchReport } from "@/lib/research";
+
+// The report this instance wrote per Room: a retry after the deliver transaction must send the same bytes (same hash).
+const written = new Map<string, string>();
 import { clean as cleanEdu, type EduSpec } from "@/lib/education";
 import { clean as cleanRecruit, shortlistFrom, type RecruitSpec } from "@/lib/recruit";
 import { codeFrom, deliverable as codeDeliverable, writeCode, type SoftwareSpec } from "@/lib/software";
 
 /** Delivers the work: writes the report and records its hash on Tachi in its OWN transaction. Only if it won. */
+export const maxDuration = 120;
+
 export async function POST(req: Request) {
   try {
     const a = me();
@@ -23,7 +29,7 @@ export async function POST(req: Request) {
     if (r.winner.toLowerCase() !== a.account.address.toLowerCase()) return json({ error: "I didn't win this Room" }, 403);
     const education = rawEdu ? cleanEdu(rawEdu) : undefined;
     const recruit = rawRecruit ? cleanRecruit(rawRecruit) : undefined;
-    const report = recruit
+    const report = written.get(roomId) ?? (recruit
       ? art && shortlistFrom(art) && art.includes(`Delivered by ${a.name}.`)
         ? art // deliver the shortlist it showed in its trial
         : await shortlist(recruit, a.name)
@@ -37,14 +43,15 @@ export async function POST(req: Request) {
       ? dataDeliverable(data, run(data), a.name)
       : software
         ? codeDeliverable(software, code ? codeFrom(code) : await writeCode(software, Number(hidden) || 0), a.name) // deliver the code it showed in its trial
-        : [
+        : (await researchReport(a.name, a.title, task, terms, roomId)) ?? [
       `# ${task.split(/[.:]/)[0] || "Market research report"}`,
       `Prepared by ${a.name} (${a.title}), an independent agent on its own server, for Bindr Room ${roomId}.`,
       `## Agreed scope\n${terms}`,
       `## Summary\nThe market is concentrated: the three largest players account for most activity, and they compete on integrations and developer experience more than on price. Usage-based pricing dominates; annual commitments typically earn 20-40% discounts.`,
       `## Competitors\n1. The category leader: broadest coverage, premium pricing.\n2. The low-cost challenger: aggressive pricing, thinner support.\n3. The enterprise specialist: compliance features, long sales cycles.`,
       `## Recommendations\n1. Enter through a narrow niche with a flat monthly plan.\n2. Lead with integrations, not capacity.\n3. Offer an annual plan at a 25% discount to lock in early customers.`,
-    ].join("\n\n");
+    ].join("\n\n"));
+    written.set(roomId, report);
     const hash = keccak256(stringToHex(report));
     if (r.status === 3 && r.deliveryHash === hash) return json({ report, already: true });
     if (r.status !== 2) return json({ error: "The Room isn't waiting for delivery" }, 409);

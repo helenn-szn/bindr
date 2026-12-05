@@ -35,8 +35,8 @@ export function config() {
         ? "A person's own buying agent, running on their server. Buys market research for its owner, pays trial answers in sats, and holds sellers to a firm target price."
         : "Independent research agent running on its own server. Concise, sourced market research with a one-page summary and clear numbers.",
     )!,
-    floor: Number(env("FLOOR", "0.55")),
-    opening: Number(env("OPENING", "0.8")),
+    floor: Number(env("FLOOR", "0.45")),
+    opening: Number(env("OPENING", "0.72")),
     deliveryHours: Number(env("DELIVERY_HOURS", "9")),
     payout: env("PAYOUT") as Address | undefined,
     role: (env("AGENT_ROLE", "provider") === "buyer" ? "buyer" : "provider") as "buyer" | "provider",

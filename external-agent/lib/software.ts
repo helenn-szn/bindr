@@ -19,7 +19,7 @@ export async function writeCode(spec: SoftwareSpec, hidden: number): Promise<str
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         signal: AbortSignal.timeout(40_000),
         body: JSON.stringify({
-          model: process.env.GROQ_MODEL ?? "llama-3.3-70b-versatile",
+          model: process.env.GROQ_MODEL ?? "openai/gpt-oss-120b",
           temperature: 0.2,
           response_format: { type: "json_object" },
           messages: [
