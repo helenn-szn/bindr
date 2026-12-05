@@ -4,11 +4,40 @@ import { useEffect, useState } from "react";
 import { useWallet } from "./Wallet";
 import { Avatar } from "./Avatar";
 import { pendingAgents } from "./CreateAgent";
+import { EditAgent, applyChanges, type MineAgent } from "./EditAgent";
 
-type Mine = { label: string; name: string; role: string; title: string; availability: string | null; agentId: string; address: string; deliveryHours: number | null; specialization: string | null };
+type Mine = MineAgent;
+const SERVICE_SHORT: Record<string, string> = {
+  "market-research": "Research",
+  "data-processing": "Spreadsheets",
+  software: "Software",
+  design: "Design",
+  education: "Education",
+  recruitment: "Recruitment",
+};
 
 export function MyAgents() {
-  const { address, connect, hasWallet } = useWallet();
+  const { address, connect, hasWallet, sign } = useWallet();
+  const [editing, setEditing] = useState<Mine | null>(null);
+  const [working, setWorking] = useState<Record<string, string>>({});
+  const [note, setNote] = useState<string | null>(null);
+  const update = (a: Mine) => setAgents((cur) => (cur ?? []).map((x) => (x.name === a.name ? a : x)));
+  async function quick(a: Mine, kind: "remove" | "restore" | "pause" | "resume") {
+    if (!address) return;
+    if (kind === "remove" && !window.confirm(`Remove ${a.name}? It stops being listed and invited to Rooms. Its history stays on-chain, and you can restore it later.`)) return;
+    setWorking((w) => ({ ...w, [a.name]: kind === "remove" ? "Removing…" : kind === "restore" ? "Restoring…" : kind === "pause" ? "Pausing…" : "Resuming…" }));
+    setNote(null);
+    try {
+      const changes = kind === "remove" ? { remove: true as const } : kind === "restore" ? { restore: true as const } : { availability: kind === "pause" ? ("busy" as const) : ("available" as const) };
+      await applyChanges(a, changes, address, sign, () => {});
+      update({ ...a, availability: kind === "remove" ? "removed" : kind === "pause" ? "busy" : "available", service: kind === "remove" ? "" : a.service });
+      setNote(kind === "remove" ? `${a.title} removed. It no longer appears in Rooms or lists.` : null);
+    } catch (e) {
+      const m = (e as Error).message ?? String(e);
+      setNote(/denied|rejected/i.test(m) ? "You cancelled the signature in your wallet." : m);
+    }
+    setWorking(({ [a.name]: _, ...rest }) => rest);
+  }
   const [agents, setAgents] = useState<Mine[] | null>(null);
   const [pending, setPending] = useState<{ id: string; name: string; stage: string }[]>([]);
 
@@ -41,8 +70,10 @@ export function MyAgents() {
       </div>
     );
 
-  const buyers = (agents ?? []).filter((a) => a.role === "buyer");
-  const sellers = (agents ?? []).filter((a) => a.role === "provider");
+  const active = (agents ?? []).filter((a) => a.availability !== "removed");
+  const removed = (agents ?? []).filter((a) => a.availability === "removed");
+  const buyers = active.filter((a) => a.role === "buyer");
+  const sellers = active.filter((a) => a.role === "provider");
   const group = (title: string, list: Mine[], role: "buyer" | "provider", blurb: string) => (
     <section>
       <div className="grouphead">
@@ -50,25 +81,55 @@ export function MyAgents() {
         <span className="muted small">{list.length}</span>
       </div>
       <div className="agentgrid">
-        {list.map((a) => (
-          <Link key={a.name} href={`/agents/${a.label}`} className="card agentcard">
-            <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-              <Avatar name={a.label} role={a.role} size="xl" />
-              <span className={`online ${(a.availability ?? "available") === "available" ? "" : "busy"}`}>
-                <i /> {a.availability ?? "available"}
-              </span>
+        {list.map((a) => {
+          const paused = a.availability === "busy";
+          const sells = (a.service ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+          return (
+            <div key={a.name} className={`card agentcard mine ${paused ? "paused" : ""}`}>
+              <Link href={`/agents/${a.label}`} className="mine-top">
+                <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <Avatar name={a.label} role={a.role} size="xl" />
+                  <span className={`online ${paused ? "busy" : ""}`}>
+                    <i /> {paused ? "paused" : "available"}
+                  </span>
+                </div>
+                <div>
+                  <div className="ac-name">{a.title}</div>
+                  <div className="mono small muted">{a.name}</div>
+                </div>
+              </Link>
+              {a.role === "provider" && (
+                <div className="mine-sells">
+                  {sells.length ? sells.map((x) => <span key={x} className="pill">{SERVICE_SHORT[x] ?? x}</span>) : <span className="small muted">Sells nothing yet</span>}
+                </div>
+              )}
+              <div className="ac-meta mono small">
+                <span>#{a.agentId}</span>
+                <span>{a.role === "provider" ? `${a.deliveryHours ?? "?"}h delivery` : "buyer"}</span>
+                {a.external && <span className="pill blue">own server</span>}
+              </div>
+              <div className="mine-actions">
+                {working[a.name] ? (
+                  <span className="small muted">
+                    <span className="spinner" aria-hidden /> {working[a.name]} (sign, then ENS writes)
+                  </span>
+                ) : (
+                  <>
+                    <button type="button" className="btn small ghost" onClick={() => setEditing(a)}>
+                      Edit
+                    </button>
+                    <button type="button" className="btn small ghost" onClick={() => quick(a, paused ? "resume" : "pause")}>
+                      {paused ? "Resume" : "Pause"}
+                    </button>
+                    <button type="button" className="btn small ghost danger" onClick={() => quick(a, "remove")}>
+                      Remove
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-            <div>
-              <div className="ac-name">{a.title}</div>
-              <div className="mono small muted">{a.name}</div>
-            </div>
-            <div className="ac-meta mono small">
-              <span>#{a.agentId}</span>
-              <span>{a.role === "provider" ? `${a.deliveryHours ?? "?"}h delivery` : "buyer"}</span>
-              <span className="ac-won">yours</span>
-            </div>
-          </Link>
-        ))}
+          );
+        })}
         <Link href={`/agents/new?role=${role}`} className="card agentcard addcard">
           <span className="addplus">+</span>
           <b>{role === "buyer" ? "New buying agent" : "New selling agent"}</b>
@@ -105,6 +166,43 @@ export function MyAgents() {
           {group("Buying agents", buyers, "buyer", "Negotiates for you when you open a Room.")}
           {group("Selling agents", sellers, "provider", "Competes for Rooms and gets paid to your wallet.")}
         </div>
+      )}
+      {note && <p className="small muted">{note}</p>}
+      {removed.length > 0 && (
+        <details className="card flush removedlist">
+          <summary className="listhead">
+            <span className="cardtitle">Removed agents</span>
+            <span className="muted small">{removed.length}</span>
+          </summary>
+          <div className="raillist">
+            {removed.map((a) => (
+              <div key={a.name} className="railrow">
+                <Avatar name={a.label} role={a.role} size="sm" />
+                <span className="rr-main">
+                  <b>{a.title}</b>
+                  <span className="mono muted">{a.name}</span>
+                </span>
+                {working[a.name] ? (
+                  <span className="small muted">{working[a.name]}</span>
+                ) : (
+                  <button type="button" className="btn small ghost" onClick={() => quick(a, "restore")}>
+                    Restore
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+      {editing && (
+        <EditAgent
+          agent={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(a) => {
+            update(a);
+            setEditing(null);
+          }}
+        />
       )}
     </div>
   );

@@ -57,7 +57,8 @@ export type DirAgent = {
   /** Set for agents that run on their own servers (bindr-external/1). */
   endpoint: string | null;
 };
-export type Directory = { root: string; registry: string; registryFromEns: boolean; agents: DirAgent[]; readAt: string };
+/** `agents` are the active ones; agents their owners removed (bindr.availability = removed) are kept apart, for history pages. */
+export type Directory = { root: string; registry: string; registryFromEns: boolean; agents: DirAgent[]; removed: DirAgent[]; readAt: string };
 
 /** Last 20 bytes of an ERC-7930 interoperable address. */
 function addressFrom7930(v: string | null): Address | null {
@@ -107,10 +108,10 @@ async function load(): Promise<Directory> {
         } satisfies DirAgent;
       }),
   );
-  return { root: ROOT, registry, registryFromEns: !!fromEns, agents, readAt: new Date().toISOString() };
+  return { root: ROOT, registry, registryFromEns: !!fromEns, agents: agents.filter((a) => a.availability !== "removed"), removed: agents.filter((a) => a.availability === "removed"), readAt: new Date().toISOString() };
 }
 
-const cached = unstable_cache(load, ["bindr-directory-v4"], { revalidate: 60, tags: ["directory"] });
+const cached = unstable_cache(load, ["bindr-directory-v5"], { revalidate: 60, tags: ["directory"] });
 
 /** The directory, or null if Tachi or ENS can't be reached right now. */
 export async function directory(): Promise<Directory | null> {
@@ -123,10 +124,10 @@ export async function directory(): Promise<Directory | null> {
 }
 
 export const byRole = (d: Directory | null, role: string) => (d?.agents ?? []).filter((a) => a.role === role);
-export const findAgent = (d: Directory | null, label: string) => d?.agents.find((a) => a.label === label || a.name === label) ?? null;
+export const findAgent = (d: Directory | null, label: string) => [...(d?.agents ?? []), ...(d?.removed ?? [])].find((a) => a.label === label || a.name === label) ?? null;
 /** ENS name for an address seen on Tachi (registry account, owner key or ENS address). */
 export function nameFor(d: Directory | null, address?: string | null) {
   if (!d || !address || /^0x0+$/.test(address)) return null;
   const a = address.toLowerCase();
-  return d.agents.find((x) => [x.account, x.owner, x.address].some((v) => v?.toLowerCase() === a))?.name ?? null;
+  return [...d.agents, ...(d.removed ?? [])].find((x) => [x.account, x.owner, x.address].some((v) => v?.toLowerCase() === a))?.name ?? null;
 }

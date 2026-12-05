@@ -14,7 +14,10 @@ export async function POST(req: Request) {
     const dir = await directory();
     const owner = String(body.owner ?? "").toLowerCase();
     const theirs = (dir?.agents ?? []).filter((a) => a.ownerWallet?.toLowerCase() === owner && a.role === body.role);
-    if (theirs.length >= 2) return Response.json({ error: `You already have ${theirs.length} ${body.role === "buyer" ? "buying" : "selling"} agents.` }, { status: 400 });
+    // Several agents per person (one per purpose); removed ones don't count.
+    const limit = Number(process.env.AGENTS_PER_OWNER ?? 5);
+    if (theirs.length >= limit)
+      return Response.json({ error: `You already have ${theirs.length} ${body.role === "buyer" ? "buying" : "selling"} agents. Remove one in My Agents to add another.` }, { status: 400 });
     const r = await createOnboarding(body);
     if (typeof r === "string") return Response.json({ error: r }, { status: 400 });
     created.push(now);
