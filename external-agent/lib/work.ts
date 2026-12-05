@@ -2,10 +2,14 @@
 import { check as checkEdu, format, scripted, type EduSpec } from "./education";
 import { check as checkShortlist, deliverable, publicSpec, ruleText, scriptedPicks, type RecruitSpec } from "./recruit";
 import { groq } from "./llm";
+import { inTurf, turf } from "./research";
+
+/** This agent's home turf, so its education work is expert where it should be. */
+const expert = (topic: string) => ` Your home turf: ${turf()}. ${inTurf(topic) ? "This topic is in it: be specific and expert." : "This topic is outside it: stay general and careful."}`;
 
 export async function eduPreview(s: EduSpec, name: string): Promise<string> {
   const r = await groq<{ answer?: string }>(
-    "You write accurate education research and teaching materials.",
+    "You write accurate education research and teaching materials." + expert(s.topic),
     `Job: ${s.kind === "summary" ? "a research summary" : "a lesson plan with study materials"} on "${s.topic}" for ${s.level}. ${s.notes ?? ""}\n` +
       `In at most 140 words give ${s.kind === "summary" ? "your 3-5 key findings with one real source each" : "your learning objectives and a timed outline"}. Return {"answer": string}.`,
     450,
@@ -17,7 +21,7 @@ export async function eduReport(s: EduSpec, name: string, terms: string): Promis
   let fix = "";
   for (let i = 0; i < 2; i++) {
     const r = await groq<{ report?: string }>(
-      "You write accurate education research and teaching materials. Cite only real, well-known sources.",
+      "You write accurate education research and teaching materials. Cite only real, well-known sources." + expert(s.topic),
       `Write ${s.kind === "summary" ? "a research summary" : "a lesson plan with study materials"} on "${s.topic}" for ${s.level}. ${s.notes ?? ""}\nAgreed terms: ${terms}\nFormat: ${format(s)}\nStart with a # title. Return {"report": string}.${fix}`,
       2200,
     );
