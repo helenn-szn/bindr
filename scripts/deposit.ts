@@ -4,7 +4,11 @@
  *   npm run deposit            # deposits 50,000 sats (enough for ~50M gas)
  *   DEPOSIT_SATS=100000 npm run deposit
  *
- * Steps (each one is saved to .tachi-deposit.json, so re-running resumes instead of repeating):
+ * Each Tachi vault takes one deposit. For another deposit, use a new vault with DEPOSIT_INDEX=1, 2, …: it
+ * deposits under the wallet's next key, then moves the VTXO to the team key so everything else keeps working.
+ *   $env:DEPOSIT_INDEX=1; $env:DEPOSIT_SATS=90000; npm run deposit
+ *
+ * Steps (each one is saved to .tachi-deposit.json (or .tachi-deposit-<index>.json), so re-running resumes instead of repeating):
  *   1. Build the team's vault from the wallet key and Tachi's Signet validator set.
  *   2. Send DEPOSIT_SATS from the wallet's tb1q address to the vault (a Bitcoin Signet tx).
  *   3. Wait for that tx to confirm.
@@ -28,11 +32,15 @@ import {
   waitForVtxoCommit,
 } from "@tachibtc/taurus-vault-core";
 import { openWallet, readEnv } from "./wallet.js";
+import { HDKey } from "@scure/bip32";
+import { mnemonicToSeedSync } from "@scure/bip39";
 
 const TACHI = "https://rpc-signet.tachibtc.com";
 const VALIDATORS = `${TACHI}/tachi_validators`;
 const MEMPOOL = "https://mempool.space/signet/api";
-const STATE = new URL("../.tachi-deposit.json", import.meta.url);
+const INDEX = Number(process.env.DEPOSIT_INDEX ?? "0");
+if (!Number.isInteger(INDEX) || INDEX < 0 || INDEX > 50) throw new Error("DEPOSIT_INDEX must be 0-50");
+const STATE = new URL(INDEX ? `../.tachi-deposit-${INDEX}.json` : "../.tachi-deposit.json", import.meta.url);
 let amountSats = BigInt(process.env.DEPOSIT_SATS ?? "50000");
 
 type State = { vaultAddress?: string; fundingTxid?: string; signedDepositHex?: string; vtxoId?: string; done?: boolean; amountSats?: string };
@@ -42,15 +50,19 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const env = readEnv();
 if (!env.MNEMONIC) throw new Error("No wallet yet: run `npm run wallet` first.");
-const { rpc, wallet, key } = openWallet(env.MNEMONIC);
+const opened = openWallet(env.MNEMONIC);
+const { rpc, wallet } = opened;
+const teamKey = opened.key;
+// A new vault per deposit: vault N belongs to the wallet's receive key N (key 0 is the team key).
+const key = INDEX ? HDKey.fromMasterSeed(mnemonicToSeedSync(env.MNEMONIC)).derive(`m/84'/1'/0'/0/${INDEX}`).privateKey! : teamKey;
 
-if (state.done) {
-  console.log(`Already deposited. VTXO ${state.vtxoId}. Delete .tachi-deposit.json to make another deposit.`);
+if (state.done && (INDEX === 0 || (state as { swept?: boolean }).swept)) {
+  console.log(`Already deposited. VTXO ${state.vtxoId}. For another deposit, use a new vault: $env:DEPOSIT_INDEX=${INDEX + 1}`);
   process.exit(0);
 }
 
 // 1. Vault
-const vault = await createVault({ network: "signet", userWallet: wallet, validators: { endpoint: VALIDATORS } });
+const vault = await createVault({ network: "signet", userWallet: wallet, userKeyIndex: INDEX, validators: { endpoint: VALIDATORS } });
 verifyVaultP2tr(vault.p2tr);
 const userXOnly = Buffer.from(vault.userKey.xOnly);
 if (Buffer.from(schnorr.getPublicKey(key)).compare(userXOnly) !== 0) {
@@ -147,8 +159,8 @@ async function signDeposit() {
   save(); // cached BEFORE broadcasting, so a crash can never lead to a second signature
   console.log(`Signed Tachi deposit: ${amountSats - feeSats} sats + ${feeSats} sats fee`);
 }
-if (!state.signedDepositHex) await signDeposit();
-for (let attempt = 0; ; attempt++) {
+if (!state.done && !state.signedDepositHex) await signDeposit();
+for (let attempt = 0; !state.done; attempt++) {
   try {
     // re-send the exact cached bytes; never re-sign an envelope the daemon may have accepted
     await broadcastVtxoToTachiMempool(Buffer.from(state.signedDepositHex!, "hex"), { url: `${TACHI}/tachi_txBroadcastSync` });
@@ -167,9 +179,24 @@ for (let attempt = 0; ; attempt++) {
     break;
   }
 }
-console.log(`Waiting for VTXO ${state.vtxoId} ...`);
-await waitForVtxoCommit(Buffer.from(state.vtxoId!, "hex"), { baseUrl: TACHI, overallTimeoutMs: 180_000 });
-state.done = true;
-save();
-console.log(`\nDone. ${amountSats} sats are now a Tachi VTXO owned by ${userXOnly.toString("hex")}.`);
-console.log("Next: npm run deploy:signet");
+if (!state.done) {
+  console.log(`Waiting for VTXO ${state.vtxoId} ...`);
+  await waitForVtxoCommit(Buffer.from(state.vtxoId!, "hex"), { baseUrl: TACHI, overallTimeoutMs: 180_000 });
+  state.done = true;
+  save();
+  console.log(`\nDone. ${amountSats} sats are now a Tachi VTXO owned by ${userXOnly.toString("hex")}.`);
+}
+if (INDEX === 0) {
+  console.log("Next: npm run deploy:signet");
+} else {
+  // Move the new VTXO to the team key, where fund-treasury and fund-agents look for gas.
+  const { Tachi } = await import("./tachi.js");
+  const from = new Tachi(Buffer.from(key).toString("hex"));
+  const team = Buffer.from(schnorr.getPublicKey(teamKey)).toString("hex");
+  const have = await from.sats();
+  const s = await from.send("sweep to team", { to: from.address, data: "0x", pay: [{ owner: team, amount: have - 2_000n }] });
+  (state as { swept?: boolean }).swept = true;
+  save();
+  console.log(`Moved ${(have - 2_000n).toLocaleString("en-US")} sats to the team key: ${s.url}`);
+  console.log("Next: npm run fund-treasury");
+}

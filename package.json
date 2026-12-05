@@ -27,7 +27,8 @@
     "rooms:settle": "tsx scripts/rooms-settle.ts",
     "ens:avatars": "tsx scripts/ens-avatars.ts",
     "ens:services": "tsx scripts/ens-services.ts",
-    "selftest": "tsx --conditions=react-server scripts/selftest.ts"
+    "selftest": "tsx --conditions=react-server scripts/selftest.ts",
+    "fund-treasury": "tsx scripts/fund-treasury.ts"
   },
   "dependencies": {
     "@ensdomains/ensjs": "^5.4.0",

@@ -323,6 +323,19 @@ const data = (fn: string, args: readonly unknown[]) => encodeFunctionData({ abi:
 const label = (ens: string) => ens.split(".")[0];
 const big = (o: Record<string, unknown>) => JSON.parse(JSON.stringify(o, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
 
+/**
+ * Keeps a key this server runs above `min` sats of Tachi gas by sending `amount` from the demo treasury.
+ * Without it, a busy key (the buyer pays every trial) runs dry mid-Room and the Room stops before the award.
+ */
+async function fuel(job: Job, name: string, min: bigint, amount: bigint) {
+  const k = agent(label(name)).tachi;
+  if ((await k.sats().catch(() => min)) >= min) return;
+  const treasury = agent("treasury").tachi;
+  if ((await treasury.sats()) < amount + 3_000n) throw new Error("The demo treasury is out of gas. Try again later.");
+  const g = await treasury.send(treasury.address, "0x", { pay: [{ owner: k.owner, amount }] });
+  job.steps.push({ step: `Sent ${amount.toLocaleString("en-US")} sats of Tachi gas to ${name}`, actor: "demo treasury", ok: true, tx: g.url, gas: g.gas_used });
+}
+
 async function stepOpen(job: Job) {
   const treasury = agent("treasury").tachi;
   const p = job.policy;
@@ -347,6 +360,12 @@ async function stepOpen(job: Job) {
       job.steps.push({ step: `Sent 5,000 sats of Tachi gas to ${job.staff.buyer}'s own key`, actor: "demo treasury", ok: true, tx: g.url, gas: g.gas_used });
     }
     job.buyerFunded = true;
+  }
+  if (!(job as Job & { staffFunded?: boolean }).staffFunded) {
+    // Hosted keys pay gas too: the buyer pays x402 trials and sends the award, evaluators sign and vote on-chain.
+    const hosted = [...new Set([job.staff.buyerXOnly ? null : job.staff.buyer, ...signersOf(job), job.staff.delivery].filter((x): x is string => !!x))];
+    for (const name of hosted) await fuel(job, name, name === job.staff.buyer ? 4_000n : 2_000n, name === job.staff.buyer ? 8_000n : 4_000n);
+    (job as Job & { staffFunded?: boolean }).staffFunded = true;
   }
   const max = BigInt(p.maxPrice);
   if ((await treasury.sats()) < 3_000n) throw new Error("The demo treasury is out of gas. Try again later.");
@@ -779,6 +798,7 @@ const offerMsg = (o: Job["offers"][number]): OfferMsg => ({
 });
 
 async function stepAward(job: Job) {
+  if (!staffOf(job).buyerEndpoint) await fuel(job, staffOf(job).buyer, 2_000n, 5_000n); // the award is the buyer's own transaction
   const top = job.scores[0].provider;
   const o = job.offers.find((x) => x.name === top)!;
   const ranking = { roomId: BigInt(job.ranking!.roomId), rankingHash: job.ranking!.rankingHash as Hex, scoresHash: job.ranking!.scoresHash as Hex };
@@ -814,6 +834,7 @@ async function stepAward(job: Job) {
 async function stepDeliver(job: Job) {
   const top = job.result!.winner;
   const p = job.providers.find((x) => x.name === top)!;
+  if (!p.endpoint) await fuel(job, top, 2_000n, 4_000n);
   const o = job.offers.find((x) => x.name === top)!;
   if (p.endpoint) {
     // The external agent delivers in its own Tachi transaction; Bindr checks the on-chain hash matches its report.
@@ -859,6 +880,7 @@ async function stepDeliver(job: Job) {
 }
 
 async function stepVerify(job: Job) {
+  await fuel(job, staffOf(job).delivery, 2_000n, 4_000n);
   const top = job.result!.winner;
   const o = job.offers.find((x) => x.name === top)!;
   const vspec = specOf(job);
