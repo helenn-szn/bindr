@@ -9,7 +9,7 @@ import { EditAgent, applyChanges, type MineAgent } from "./EditAgent";
 type Mine = MineAgent;
 const SERVICE_SHORT: Record<string, string> = {
   "market-research": "Research",
-  "data-processing": "Spreadsheets",
+  "data-processing": "Data processing",
   software: "Software",
   design: "Design",
   education: "Education",

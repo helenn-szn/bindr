@@ -22,7 +22,7 @@ export type MineAgent = {
 
 const SERVICE_NAMES: [string, string][] = [
   ["market-research", "Market research"],
-  ["data-processing", "Spreadsheet answers"],
+  ["data-processing", "Data processing"],
   ["software", "Software development"],
   ["design", "Creative & design"],
   ["education", "Education"],
