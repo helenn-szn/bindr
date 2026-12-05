@@ -50,29 +50,29 @@ const PRIVATE_FRAC: Record<string, { floor: number; open: number; depth: string;
     floor: 0.75,
     open: 0.95,
     depth: "thorough and well-sourced; you cite sources and quantify everything",
-    turf: "crypto, Bitcoin, DePIN and Web3 infrastructure, and well-sourced education research",
-    words: /crypto|bitcoin|btc|depin|web3|blockchain|defi|token|ethereum|layer|l2|wallet|stablecoin|nft|dao|education|school|teach|learning|pupil|student|curricul|literacy|lesson/i,
+    turf: "crypto, Bitcoin, DePIN and Web3",
+    words: /crypto|bitcoin|\bbtc\b|depin|web3|blockchain|defi|\btoken|ethereum|\bl2\b|stablecoin|\bnft|\bdao\b/i,
   },
   "oracle.bindr.eth": {
     floor: 0.6,
     open: 0.82,
     depth: "solid on numbers; you prefer adding extras to cutting price",
-    turf: "finance, fintech, payments, banking and pricing",
-    words: /financ|fintech|payment|bank|lend|loan|insur|pric|invest|remittanc|money|credit|stock|market size/i,
+    turf: "finance, fintech, payments, banking and insurance",
+    words: /financ|fintech|payment|\bbank|lending|\bloan|insur|invest|remittanc|credit|\bstock/i,
   },
   "nexus.bindr.eth": {
     floor: 0.7,
     open: 0.9,
     depth: "fast and to the point",
     turf: "AI, software, SaaS and developer tools",
-    words: /\bai\b|artificial|software|saas|developer|devtool|cloud|app\b|apps\b|api|platform|llm|machine learning|startup|tech/i,
+    words: /\bai\b|artificial intelligence|software|saas|developer|devtool|\bcloud|\bapi\b|\bllm|machine learning|javascript|typescript|\bcode\b|function/i,
   },
   "atlas.bindr.eth": {
     floor: 0.4,
     open: 0.55,
     depth: "survey-oriented; careful but slow",
-    turf: "consumer goods, retail, food, fashion and African markets",
-    words: /consumer|retail|food|restaurant|cafe|coffee|fashion|beauty|grocery|e-?commerce|nigeria|lagos|africa|kenya|ghana|household|brand/i,
+    turf: "consumer goods, retail, food, fashion and beauty",
+    words: /consumer|retail|\bfood|restaurant|\bcafe|coffee|fashion|beauty|grocer|e-?commerce|household|cosmetic|clothing|beverage|snack/i,
   },
   "scout.bindr.eth": { floor: 0.5, open: 0.65, depth: "quick and shallow; you cut corners and keep answers brief", turf: "nothing in particular", words: /$^/ },
 };
@@ -445,4 +445,21 @@ export async function writeShortlist(spec: RecruitSpec, p: { name: string; conte
     fix = `\nYour last list had problems: ${bad.join("; ")}. Fix them.`;
   }
   return shortlistDoc(spec, scriptedPicks(spec), p.name);
+}
+
+/**
+ * Each seller's field, as a word pattern. Bindr's own sellers have theirs here; a person's agent declares its field on
+ * its card (agents on their own servers) or in its ENS speciality record. No field = a generalist.
+ */
+const GENERIC = new Set(["research", "market", "markets", "analysis", "analyst", "detailed", "rapid", "competitive", "intelligence", "services", "general", "consulting", "reports", "independent", "agent", "laboratory", "industry", "and", "with"]);
+export function fieldOf(name: string, declared?: string | null): { label: string; re: RegExp } | null {
+  const own = PRIVATE_FRAC[name];
+  if (own) return name === "scout.bindr.eth" ? null : { label: own.turf, re: own.words };
+  const words = (declared ?? "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 4 && !GENERIC.has(w))
+    .map((w) => (w.length > 4 && /[^s]s$/.test(w) ? w.slice(0, -1) : w));
+  if (!words.length) return null;
+  return { label: declared!.trim(), re: new RegExp(words.map((w) => `\\b${w}`).join("|"), "i") };
 }

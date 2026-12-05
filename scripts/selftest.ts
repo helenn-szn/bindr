@@ -98,6 +98,26 @@ console.log("\nRecruitment (candidate screening)");
   check("reasons mentioning a protected trait are refused", checkList(listDoc(rs, scriptedPicks(rs).map((p, i) => (i ? p : { ...p, why: "Young and energetic." })), "x"), rs).some((b) => /protected/.test(b)));
 }
 
+console.log("\nFields: each seller wins only its own");
+{
+  const { fieldOf } = await import("../web/lib/engine/agents.ts");
+  const chem = "chemistry, chemicals, chemical reactions, acids, alkalis, molecules, pharmaceuticals, petrochemicals, polymers, fertilisers";
+  const who = (task: string) =>
+    [["insight.bindr.eth"], ["oracle.bindr.eth"], ["nexus.bindr.eth"], ["atlas.bindr.eth"], ["freelance.bindr.eth", chem]]
+      .filter(([n, d]) => fieldOf(n, d)?.re.test(task))
+      .map(([n]) => n.split(".")[0]);
+  const cases: [string, string][] = [
+    ["Market research on the fertiliser industry in Nigeria", "freelance"],
+    ["Market research on DePIN storage and Bitcoin L2s", "insight"],
+    ["Mobile payments for small shops in Lagos", "oracle"],
+    ["AI coding assistants for developers", "nexus"],
+    ["A logo for a coffee roaster", "atlas"],
+    ["Lesson plan on acids and alkalis", "freelance"],
+  ];
+  for (const [task, want] of cases) check(`“${task}” belongs to ${want} only`, who(task).join(",") === want, who(task).join(",") || "nobody");
+  check("a job in nobody's field stays open to all", who("Market research on the bicycle repair business").length === 0);
+}
+
 console.log("\nRanking");
 {
   const policy = { ...DEFAULT_POLICY, minPrice: 10_000, maxPrice: 40_000 };
@@ -105,7 +125,7 @@ console.log("\nRanking");
   const vet = bid({ n: 4, avg: 90 }).parts.reputation;
   const newcomer = bid({ n: 0, avg: 0 }).parts.reputation;
   check("a newcomer starts at neutral reputation", newcomer === 50, String(newcomer));
-  check("a few good ratings help but don't lock in a seller", vet > 50 && vet < 70, `4 ratings of 90 → ${vet}`);
+  check("past ratings give no lock-in: 4 ratings of 90 barely move it", vet > 50 && vet < 55, `4 ratings of 90 → ${vet}`);
   const old = score({ provider: "x", price: 25_000, deliveryHours: 8, fit: 80, reputation: { n: 4, avg: 90 } } as never, { ...policy, reputationPrior: undefined } as never);
   check("Rooms opened before smoothing still re-score the same", old.parts.reputation === 90);
 }

@@ -19,7 +19,9 @@ export const DEFAULT_POLICY = {
   negotiationMinutes: 120,
   weights: { fit: 35, reputation: 30, price: 20, speed: 15 } as { fit: number; reputation: number; price: number; speed: number },
   neutralReputation: 50, // score for an agent no trusted evaluator has rated yet
-  reputationPrior: 8, // ratings-worth of neutral weight: reputation counts fully only once an agent has many ratings
+  // Ratings-worth of neutral weight: reputation moves only slowly, so a long-time winner (Insight) gets no head start
+  // over new sellers; quality, price and speed decide. Set REPUTATION_PRIOR lower to make past ratings count more.
+  reputationPrior: Number(process.env.REPUTATION_PRIOR ?? 100),
   minReputation: 40, // agents with trusted ratings below this are not admitted
   topN: 1,
   rankQuorum: 2, // of 3 ranking evaluators

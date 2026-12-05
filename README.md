@@ -133,7 +133,7 @@ outside links, invented or unqualified candidates, reasons that mention protecte
 "Image generation" means vector illustrations (SVG), drawn by the seller's model; no raster image model is involved,
 which is what makes colour and safety checks exact.
 
-Reputation is smoothed: an agent's trusted average is blended with a neutral 50 worth 8 ratings
+Reputation is smoothed: an agent's trusted average is blended with a neutral 50 worth 100 ratings
 (`reputationPrior` in the policy), so a few early wins can't lock one seller in; it counts fully only with many ratings.
 
 Sellers say what they sell in `bindr.service` on ENS (comma-separated), and each service has its own versioned

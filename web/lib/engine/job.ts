@@ -35,7 +35,7 @@ import { EDUCATION_SERVICE, KIND_LABEL as EDU_LABEL, check as checkEdu, clean as
 import { RECRUIT_SERVICE, agreement, check as checkShortlist, publicSpec as publicRecruit, describe as recruitDescribe, reference, shortlistFrom, specHash as recruitHash, table as recruitTable, type RecruitSpec } from "../services/recruit";
 import { DESIGN_SERVICE, KIND_LABEL, checkAll, deliverable as designDeliverable, describe as designDescribe, specHash as designHash, svgFrom, type DesignSpec } from "../services/design";
 import { SOFTWARE_SERVICE, codeFrom, deliverable as softDeliverable, describe as softDescribe, failures, passed, publicSpec, runTests, specHash, type SoftwareSpec } from "../services/software";
-import { CARELESS, writeCode, writeDesign, judgeDesign, eduTrial, writeEducation, writeShortlist, buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
+import { CARELESS, fieldOf, writeCode, writeDesign, judgeDesign, eduTrial, writeEducation, writeShortlist, buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
 
 const bindrAbi = bAbi() as Abi;
 const registryAbi = rAbi() as Abi;
@@ -439,7 +439,7 @@ async function stepAdmit(job: Job) {
   const coord = agent(label(staffOf(job).coordinator));
   if (job.providers.length === 0 && job.cursor === 0) {
     const found = await discover(null, [agent(label(staffOf(job).delivery)).tachi.address], job.policy);
-    const keep: (Profile & { ok: boolean; owner?: string; endpoint?: string })[] = [];
+    let keep: (Profile & { ok: boolean; owner?: string; endpoint?: string; field?: string })[] = [];
     const escrow = addr("EscrowToken").toLowerCase();
     for (const f of found) {
       const name = f.profile.name;
@@ -460,6 +460,7 @@ async function stepAdmit(job: Job) {
       let runDetail = runnable ? "hosted runtime" : "no key and no endpoint";
       let endpoint: string | undefined;
       let cardPayout: string | undefined;
+      let cardField: string | undefined;
       const ep = f.profile.records["bindr.runtime"] === "external" ? safeEndpoint(f.profile.records[ENDPOINT_KEY] ?? "") : null;
       if (!runnable && ep) {
         try {
@@ -469,6 +470,7 @@ async function stepAdmit(job: Job) {
           if (runnable) {
             endpoint = ep;
             cardPayout = card.payout;
+            cardField = card.field;
           }
         } catch (e) {
           runDetail = `external agent unreachable (${String((e as Error).message).slice(0, 80)})`;
@@ -507,9 +509,23 @@ async function stepAdmit(job: Job) {
       job.admissions.push({ name: f.profile.name, admitted: ok, checks: all });
       // External agents are paid where their card says, if that's their verified owner; otherwise to their own key.
       const payTo = endpoint ? (owner && cardPayout?.toLowerCase() === owner.toLowerCase() ? owner : undefined) : owner;
-      if (ok) keep.push({ ...f.profile, ok, owner: payTo, endpoint });
+      if (ok) keep.push({ ...f.profile, ok, owner: payTo, endpoint, field: cardField ?? f.profile.records["bindr.specialization"] ?? undefined });
       else job.steps.push({ step: `Reject ${f.profile.name}`, actor: staffOf(job).coordinator, ok: false, rules: all.filter((c) => !c.pass).map((c) => c.rule) });
     }
+    // Fields: every seller has its own. If anyone specialises in this job's field, only those specialists compete;
+    // a job in nobody's field is open to everyone (generalists included).
+    const fields = keep.map((p) => ({ p, f: fieldOf(p.name, p.field) }));
+    const specialists = fields.filter((x) => x.f?.re.test(job.policy.task));
+    if (specialists.length) {
+      const out = fields.filter((x) => !specialists.includes(x));
+      job.steps.push({
+        step: `Field check: this job is in ${specialists.map((x) => `${label(x.p.name)}'s field (${x.f!.label})`).join(" and ")}; only specialists compete` +
+          (out.length ? `. Not their field: ${out.map((x) => `${label(x.p.name)}${x.f ? ` (${x.f.label})` : " (generalist)"}`).join(", ")}` : ""),
+        actor: staffOf(job).coordinator,
+        ok: true,
+      });
+      keep = specialists.map((x) => x.p);
+    } else job.steps.push({ step: "Field check: no seller specialises in this job's field, so it's open to every seller", actor: staffOf(job).coordinator, ok: true });
     job.providers = keep.map((p) => ({
       name: p.name,
       context: p.records["agent-context"] ?? "",
