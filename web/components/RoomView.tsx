@@ -8,6 +8,7 @@ import { ProofCard, WatchtowerCard } from "./ProofCard";
 import { Artwork, Report, ReportActions } from "./Report";
 import { svgFrom } from "@/lib/services/design";
 import { PHASES, RoomTimeline, phaseOf } from "./RoomTimeline";
+import { TrialIssues } from "./TrialIssues";
 
 const EXPLORER = "https://signet.tachibtcscan.com";
 const n = (v: number | string) => Number(v).toLocaleString("en-US");
@@ -46,9 +47,15 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
   const ranked = run.scores.filter((s) => s.eligible);
   const w = run.policy.weights;
   const settlement = run.steps.find((s) => /Room pays|Room refunds/.test(s.step) && s.tx);
+  const policyNote = run.scores.some((score) => score.debuggingTrialPassed !== undefined)
+    ? "Debugging awards require a specialist to pass every visible trial test."
+    : run.scores.some((score) => score.matchesResearchNiche !== undefined)
+      ? "Matching specialists with a trial answer can win. The table shows every seller’s score."
+      : null;
 
   const overview = (
     <div className="stackg">
+    <TrialIssues steps={run.steps} />
     {run.report && (
       <div className="card reportready">
         <span className="rr-icon" aria-hidden>
@@ -103,6 +110,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
     <div className="cols">
       <div className="card flush">
         <div className="cardhead">Ranking</div>
+        {policyNote && <div className="foot">{policyNote}</div>}
         <table>
           <thead>
             <tr>

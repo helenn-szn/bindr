@@ -7,6 +7,7 @@ import { LiveFeed, Offers } from "./LiveFeed";
 import { Avatar } from "./Avatar";
 import { RoomTimeline } from "./RoomTimeline";
 import { TachiLive } from "./TachiLive";
+import { TrialIssues } from "./TrialIssues";
 import type { Run } from "@/lib/data";
 import { namesOf, shortlistFrom, type RecruitSpec } from "@/lib/services/recruit";
 
@@ -226,6 +227,7 @@ export function LiveRoom({ id }: { id: string }) {
             typing={j.stage === "negotiate" && now ? ((j.turn ?? 0) === 1 ? buyerName : now) : undefined}
           />
         ) : null}
+        <TrialIssues steps={j.steps} />
         <div className="card flush">
           <div className="cardhead">
             Latest on Tachi <span className="muted mono small">{j.steps.length} steps</span>
