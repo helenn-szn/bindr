@@ -59,6 +59,7 @@ export interface Onboarding {
   resolver?: Address;
   steps: { step: string; url?: string }[];
   error?: string;
+  retryStage?: Exclude<Onboarding["stage"], "done" | "failed">;
   attempts: number;
 }
 
@@ -186,17 +187,29 @@ async function records(j: Onboarding): Promise<Rec[]> {
   return r;
 }
 
-export async function advanceOnboarding(j: Onboarding): Promise<Onboarding> {
+export async function advanceOnboarding(j: Onboarding, retry = false): Promise<Onboarding> {
   const next: Onboarding = JSON.parse(JSON.stringify(j));
+  if (retry && next.stage === "failed") {
+    const legacyRecords = next.agentId && next.resolver && next.cursor > 0 && next.error?.startsWith("Sepolia transaction failed:");
+    const stage = next.retryStage ?? (legacyRecords ? "records" : undefined);
+    if (stage) {
+      next.stage = stage;
+      next.attempts = 0;
+    }
+  }
   if (next.stage === "done" || next.stage === "failed") return next;
   try {
     await step(next);
     next.error = undefined;
+    next.retryStage = undefined;
     next.attempts = 0;
   } catch (e) {
     next.attempts++;
     next.error = String((e as Error).message ?? e).slice(0, 240);
-    if (next.attempts >= 4) next.stage = "failed";
+    if (next.attempts >= 4) {
+      next.retryStage = next.stage;
+      next.stage = "failed";
+    }
   }
   return next;
 }

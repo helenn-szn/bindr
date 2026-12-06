@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useWallet } from "./Wallet";
 import { Avatar } from "./Avatar";
 import { SEPOLIA_ID, consentTypedData } from "@/lib/ensips";
+import type { Onboarding } from "@/lib/engine/onboard";
 
 type Role = "buyer" | "provider";
 type Style = "firm" | "balanced" | "flexible";
-type Job = { id: string; stage: string; name: string; input: { label: string; role: Role; title: string }; agentId?: string; steps: { step: string; url?: string }[]; error?: string };
+type Job = Pick<Onboarding, "id" | "stage" | "name" | "input" | "agentId" | "resolver" | "cursor" | "steps" | "error" | "retryStage">;
 type Saved = { job: Job; mac: string };
 
 const LIST = "bindr.agentJobs";
@@ -70,6 +71,7 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<Saved | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const running = useRef(false);
 
   useEffect(() => {
@@ -100,6 +102,27 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
   }, [state]);
 
   const clean = label.toLowerCase().replace(/[^a-z0-9-]/g, "");
+
+  async function retrySetup() {
+    if (!state || retrying) return;
+    setRetrying(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/agents/create/step", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...state, retry: true }),
+      });
+      const next = await response.json();
+      if (!response.ok) throw new Error(next.error ?? "Retry failed");
+      save(next);
+      setState(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Retry failed");
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -137,7 +160,7 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
 
   if (state) {
     const j = state.job;
-    const at = STAGES.findIndex(([s]) => s === j.stage);
+    const at = STAGES.findIndex(([s]) => s === (j.retryStage ?? (j.stage === "failed" && j.cursor > 0 ? "records" : j.stage)));
     const done = j.stage === "done";
     return (
       <div className="newgrid">
@@ -162,6 +185,12 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
             ))}
           </ol>
           {j.error && <p className="small red">{j.stage === "failed" ? j.error : `Retrying: ${j.error}`}</p>}
+          {j.stage === "failed" && (j.retryStage || (j.agentId && j.resolver && j.cursor > 0 && j.error?.startsWith("Sepolia transaction failed:"))) && (
+            <button type="button" className="btn small" onClick={retrySetup} disabled={retrying}>
+              {retrying ? "Retrying…" : "Retry setup"}
+            </button>
+          )}
+          {error && <p role="alert" className="small red">{error}</p>}
           {done && (
             <div className="row" style={{ gap: 10, marginTop: 18 }}>
               <Link href={`/agents/${j.input.label}`} className="btn small">

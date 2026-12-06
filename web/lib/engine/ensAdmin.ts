@@ -72,7 +72,9 @@ async function write(address: Address, abi: readonly unknown[], functionName: st
   const wallet = createWalletClient({ chain: sepolia, transport, account });
   for (let i = 0; i < 15 && !(await sepoliaPub.getCode({ address }))?.length; i++) await new Promise((r) => setTimeout(r, 3000));
   const { request } = await sepoliaPub.simulateContract({ address, abi, functionName, args, account } as never);
-  const hash = await wallet.writeContract({ ...(request as object), gas: 1_500_000n } as never);
+  const estimate = await sepoliaPub.estimateContractGas(request);
+  const bufferedGas = (estimate * 125n + 99n) / 100n;
+  const hash = await wallet.writeContract({ ...request, gas: bufferedGas > 1_500_000n ? bufferedGas : 1_500_000n } as never);
   const receipt = await sepoliaPub.waitForTransactionReceipt({ hash, timeout: 120_000 });
   if (receipt.status !== "success") throw new Error(`Sepolia transaction failed: https://sepolia.etherscan.io/tx/${hash}`);
   return { receipt, url: `https://sepolia.etherscan.io/tx/${hash}` };
