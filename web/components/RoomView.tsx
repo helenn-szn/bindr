@@ -115,7 +115,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
           </thead>
           <tbody>
             {run.scores.map((s, i) => (
-              <tr key={s.provider} className={!s.eligible ? "out" : ""}>
+              <tr key={s.provider}>
                 <td className="num">{s.eligible ? i + 1 : "—"}</td>
                 <td>
                   <div className="row" style={{ gap: 10 }}>
@@ -124,21 +124,16 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
                     </Link>
                     {s.provider === winner && <span className="pill ok">awarded</span>}
                   </div>
-                  {!s.eligible && <div className="muted small" style={{ marginLeft: 38 }}>{s.reasons.join("; ")}</div>}
                 </td>
                 <td className="num r">{n(s.price)}</td>
                 <td className="num r hide-sm">{s.deliveryHours}h</td>
                 <td className="num r">
-                  {s.eligible ? (
-                    <span className="scorebar">
-                      <span className="track hide-sm">
-                        <span className="fill" style={{ width: `${Math.min(100, s.total)}%` }} />
-                      </span>
-                      {s.total}
+                  <span className="scorebar">
+                    <span className="track hide-sm">
+                      <span className="fill" style={{ width: `${Math.min(100, s.total)}%` }} />
                     </span>
-                  ) : (
-                    "—"
-                  )}
+                    {s.total}
+                  </span>
                 </td>
               </tr>
             ))}
@@ -233,7 +228,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
           </thead>
           <tbody>
             {run.scores.map((s) => (
-              <tr key={s.provider} className={!s.eligible ? "out" : ""}>
+              <tr key={s.provider}>
                 <td>
                   {s.provider}
                   <div className="muted small">{run.offers.find((o) => o.name === s.provider)?.terms}</div>
@@ -244,7 +239,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
                 <td className="num r">{s.reputation.n ? s.parts.reputation : `${s.parts.reputation}*`}</td>
                 <td className="num r">{s.parts.price}</td>
                 <td className="num r">{s.parts.speed}</td>
-                <td className="num r">{s.eligible ? <b>{s.total}</b> : "ineligible"}</td>
+                <td className="num r"><b>{s.total}</b></td>
               </tr>
             ))}
           </tbody>

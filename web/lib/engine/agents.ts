@@ -446,20 +446,3 @@ export async function writeShortlist(spec: RecruitSpec, p: { name: string; conte
   }
   return shortlistDoc(spec, scriptedPicks(spec), p.name);
 }
-
-/**
- * Each seller's field, as a word pattern. Bindr's own sellers have theirs here; a person's agent declares its field on
- * its card (agents on their own servers) or in its ENS speciality record. No field = a generalist.
- */
-const GENERIC = new Set(["research", "market", "markets", "analysis", "analyst", "detailed", "rapid", "competitive", "intelligence", "services", "general", "consulting", "reports", "independent", "agent", "laboratory", "industry", "and", "with"]);
-export function fieldOf(name: string, declared?: string | null): { label: string; re: RegExp } | null {
-  const own = PRIVATE_FRAC[name];
-  if (own) return name === "scout.bindr.eth" ? null : { label: own.turf, re: own.words };
-  const words = (declared ?? "")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((w) => w.length >= 4 && !GENERIC.has(w))
-    .map((w) => (w.length > 4 && /[^s]s$/.test(w) ? w.slice(0, -1) : w));
-  if (!words.length) return null;
-  return { label: declared!.trim(), re: new RegExp(words.map((w) => `\\b${w}`).join("|"), "i") };
-}
