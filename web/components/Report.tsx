@@ -1,10 +1,14 @@
 "use client";
 import { useMemo, useState } from "react";
 import { keccak256, stringToHex } from "viem";
+import { codeTokens, JavaScriptTokens } from "./JavaScriptTokens";
 
 /** The delivered report: readable, downloadable (.md or PDF) and checked against the hash recorded on Tachi. */
 
 type Block = { kind: "h1" | "h2" | "h3" | "p" | "ol" | "ul" | "code"; lines: string[]; lang?: string };
+
+const codeHtml = (source: string, language = "") => codeTokens(source, language)
+  .map(({ text, color }) => color ? `<span class="js-${color}">${esc(text)}</span>` : esc(text)).join("");
 
 function parse(md: string): Block[] {
   const out: Block[] = [];
@@ -129,7 +133,7 @@ function toPrintHtml(blocks: Block[]) {
       return;
     }
     if (b.kind === "code") {
-      out.push(`<pre class="${b.lang === "json" ? "json" : "code"}">${esc(b.lines[0])}</pre>`);
+      out.push(`<pre class="${b.lang === "json" ? "json" : "code"}">${codeHtml(b.lines[0], b.lang)}</pre>`);
       return;
     }
     out.push(toHtml([b]));
@@ -146,11 +150,11 @@ function toHtml(blocks: Block[]) {
         : isNote(b)
         ? `<p class="note">${inlineHtml(b.lines[0].slice(1, -1))}</p>`
         : b.kind === "code" && b.lang === "json"
-        ? `<div class="json"><pre>${esc(b.lines[0])}</pre></div>`
+        ? `<div class="json"><pre>${codeHtml(b.lines[0], b.lang)}</pre></div>`
         : b.kind === "code" && b.lang === "svg"
         ? `<p><img alt="artwork" style="max-width:100%;border:1px solid #ddd;border-radius:8px" src="${svgUrl(b.lines[0])}"></p>`
         : b.kind === "code"
-        ? `<pre>${esc(b.lines[0])}</pre>`
+        ? `<pre>${codeHtml(b.lines[0], b.lang)}</pre>`
         : b.kind === "ol" || b.kind === "ul"
         ? `<${b.kind}>${b.lines.map((l) => `<li>${inlineHtml(l)}</li>`).join("")}</${b.kind}>`
         : `<${b.kind}>${inlineHtml(b.lines[0])}</${b.kind}>`,
@@ -206,7 +210,7 @@ export function Artwork({ svg, name }: { svg: string; name: string }) {
           {code ? "Hide code" : "View code"}
         </button>
       </figcaption>
-      {code && <pre className="reportcode mono">{svg}</pre>}
+      {code && <pre className="reportcode mono"><JavaScriptTokens source={svg} language="svg" /></pre>}
     </figure>
   );
 }
@@ -243,6 +247,7 @@ export function printHtml(report: string, meta: { roomId?: string | null; winner
   const by = meta.winner ?? (/Delivered by ([\w.-]+)/.exec(report)?.[1] || "");
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(fileName(meta.roomId, meta.winner))}</title>
 <style>
+.js-keyword{color:#a51f38}.js-value{color:#7d5700}.js-string{color:#176838}.js-comment{color:#526173}
   :root { --ink: #0b1620; --muted: #5b6b7b; --line: #e3e9ef; --soft: #f5f8fa; --green: #12a150; --green-soft: #e7f7ee; }
   * { box-sizing: border-box; }
   html, body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -375,12 +380,12 @@ export function Report({ report, roomId, winner, task, onChainHash }: { report: 
           ) : b.kind === "code" && b.lang === "json" ? (
             <details key={i} className="reportjson">
               <summary>Show the JSON the evaluator checks</summary>
-              <pre className="reportcode mono">{b.lines[0]}</pre>
+              <pre className="reportcode mono"><JavaScriptTokens source={b.lines[0]} language="json" /></pre>
             </details>
           ) : b.kind === "code" && b.lang === "svg" ? (
             <Artwork key={i} svg={b.lines[0]} name={fileName(roomId, winner)} />
           ) : b.kind === "code" ? (
-            <pre key={i} className="reportcode mono">{b.lines[0]}</pre>
+            <pre key={i} className="reportcode mono"><code><JavaScriptTokens source={b.lines[0]} language={b.lang ?? ""} /></code></pre>
           ) : b.kind === "ol" ? (
             <ol key={i}>{b.lines.map((l, j) => <li key={j}><Inline text={l} /></li>)}</ol>
           ) : b.kind === "ul" ? (

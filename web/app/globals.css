@@ -1105,6 +1105,24 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
 .dq-desc { flex-basis: 100%; padding-left: 30px; }
 @media (max-width: 640px) { .svcpick { grid-template-columns: 1fr; } }
 .reportcode { margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); font-size: 12px; white-space: pre-wrap; word-break: break-all; color: #b8c5d6; }
+.js-editor { position: relative; border-radius: 10px; background: var(--panel-2); color: var(--text); }
+.js-editor pre, .form .js-editor textarea {
+  box-sizing: border-box; margin: 0; padding: 11px 12px; border: 1.5px solid transparent;
+  font: 13px/1.5 var(--mono); white-space: pre; tab-size: 2; word-break: normal;
+}
+.js-editor pre { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.form .js-editor textarea { position: relative; display: block; background: transparent; border-color: var(--line-2); color: transparent; caret-color: var(--text); color-scheme: dark; }
+.js-editor textarea::placeholder { color: var(--muted); }
+.js-editor textarea::selection { background: #41668a; color: #fff; }
+.reportcode > code { font: inherit; color: inherit; background: none; padding: 0; }
+.js-keyword { color: #ff929f; }
+.js-value { color: #f7d477; }
+.js-string { color: #8de1a2; }
+.js-comment { color: #94a3b8; }
+@media (forced-colors: active) {
+  .js-editor pre { display: none; }
+  .form .js-editor textarea { color: CanvasText; caret-color: CanvasText; background: Canvas; }
+}
 .form .dspec > label:first-child { margin-top: 26px; }
 .dqs .addbuyer { display: block; width: 100%; text-align: center; padding: 12px; border-radius: 12px; border: 1px dashed var(--line-2); background: transparent; color: var(--primary); font: 500 14px var(--sans); cursor: pointer; }
 .dqs .addbuyer:hover { border-color: var(--primary); background: var(--primary-dim); }

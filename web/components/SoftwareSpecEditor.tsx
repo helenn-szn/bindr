@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { JavaScriptTokens } from "./JavaScriptTokens";
 import { SOFTWARE_PRESETS, fnIn, type SoftwareKind, type SoftwareSpec, type Test } from "@/lib/services/software";
 
 type Row = { args: string; expect: string; hidden: boolean };
@@ -36,6 +37,7 @@ export function SoftwareSpecEditor({ kind, spec, onChange }: { kind: SoftwareKin
   const [rows, setRows] = useState<Row[]>(() => spec.tests.map(toRow));
   const [preset, setPreset] = useState<string>(() => presets.find((p) => p.spec.fn === spec.fn)?.id ?? "custom");
   const [name, setName] = useState("");
+  const codePreview = useRef<HTMLPreElement>(null);
   const updateRows = (next: Row[]) => {
     setRows(next);
     const tests = next.flatMap((row) => {
@@ -79,16 +81,25 @@ export function SoftwareSpecEditor({ kind, spec, onChange }: { kind: SoftwareKin
       {kind === "debug" && (
         <>
           <label htmlFor="starter">The code that has bugs</label>
+          <div className="js-editor">
+            <pre ref={codePreview} aria-hidden="true"><JavaScriptTokens source={spec.starter ?? ""} />{"\n"}</pre>
           <textarea
             id="starter"
             rows={6}
-            className="mono"
+            wrap="off"
             spellCheck={false}
             maxLength={6000}
             value={spec.starter ?? ""}
             placeholder={"function average(nums) {\n  ...\n}"}
             onChange={(e) => onChange({ ...spec, starter: e.target.value, fn: fnIn(e.target.value) ?? spec.fn })}
+            onScroll={(e) => {
+              if (codePreview.current) {
+                codePreview.current.scrollTop = e.currentTarget.scrollTop;
+                codePreview.current.scrollLeft = e.currentTarget.scrollLeft;
+              }
+            }}
           />
+          </div>
           <p className="small muted" style={{ margin: "-4px 0 8px" }}>JavaScript. Sellers send back a fixed version of {spec.fn ? <code>{spec.fn}</code> : "it"}.</p>
         </>
       )}
