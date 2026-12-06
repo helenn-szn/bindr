@@ -569,6 +569,7 @@ async function stepAdmit(job: Job) {
     expiry: (await coord.tachi.chainTime()) + 1800n,
   };
   const sig = await coord.account.signTypedData({ domain: DOMAIN, types: TYPES, primaryType: "Admission", message: msg });
+  await fuel(job, staffOf(job).coordinator, 2_000n, 5_000n);
   const s = await coord.tachi.send(addr("Bindr"), data("admit", [msg, sig]));
   job.admitted[p.name] = { address: p.address as Address, payout: msg.payout, owner: p.owner, agentId: String(p.agentId), reputation: p.reputation };
   const entry = job.admissions.find((a) => a.name === p.name);
@@ -1060,7 +1061,22 @@ const RUN: Partial<Record<Stage, (j: Job) => Promise<void>>> = {
 };
 
 /** Runs the next step of a Room. Errors are kept on the job so the next call retries. */
-export async function advance(job: Job): Promise<Job> {
+export async function advance(job: Job, retryAdmission = false): Promise<Job> {
+  if (retryAdmission && job.stage === "failed" && job.roomId && job.staff) {
+    const coordinator = agent(label(job.staff.coordinator)).tachi;
+    const profiles = (job as Job & { _profiles?: Profile[] })._profiles;
+    const coordinatorOutOfGas = job.error?.toLowerCase() === `${coordinator.address.toLowerCase()} is out of tachi gas`;
+    const treasuryOutOfGas = job.error === "The demo treasury is out of gas. Try again later.";
+    if (profiles?.[job.cursor] && (coordinatorOutOfGas || treasuryOutOfGas)) {
+      const room = await tachiCall<{ status: number; cfg: { negotiationEnds: bigint } }>(addr("Bindr"), bindrAbi, "room", [BigInt(job.roomId)]);
+      if (room.status !== 1 || (await coordinator.chainTime()) > room.cfg.negotiationEnds) {
+        job.error = "The Room is no longer open for admission. Check its public status for settlement.";
+        return job;
+      }
+      job.stage = "admit";
+      job.attempts = 0;
+    }
+  }
   const fn = RUN[job.stage];
   if (!fn) return job;
   try {

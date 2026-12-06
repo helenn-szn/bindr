@@ -12,8 +12,8 @@ export async function POST(req: Request) {
 }
 
 async function handle(req: Request) {
-  const { job, mac } = (await req.json()) as { job: Job; mac: string };
+  const { job, mac, retryAdmission } = (await req.json()) as { job: Job; mac: string; retryAdmission?: boolean };
   if (!job || !verify(job, mac)) return Response.json({ error: "This Room's state was changed outside Bindr." }, { status: 400 });
-  const next = await advance(job);
+  const next = await advance(job, retryAdmission === true);
   return Response.json({ job: next, mac: sign(next) });
 }

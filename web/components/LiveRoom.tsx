@@ -84,6 +84,29 @@ export function LiveRoom({ id }: { id: string }) {
   const [state, setState] = useState<{ job: Job; mac: string } | null | undefined>(undefined);
   const running = useRef(false);
   const [approvedTrial, setApprovedTrial] = useState<string>();
+  const [retryingAdmission, setRetryingAdmission] = useState(false);
+  const [retryError, setRetryError] = useState<string>();
+
+  async function retryAdmission() {
+    if (!state || retryingAdmission) return;
+    setRetryingAdmission(true);
+    setRetryError(undefined);
+    try {
+      const response = await fetch("/api/jobs/step", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...state, retryAdmission: true }),
+      });
+      if (!response.ok) throw new Error("The retry request failed. Try again.");
+      const next = await response.json();
+      saveJob(id, next);
+      setState(next);
+    } catch (error) {
+      setRetryError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setRetryingAdmission(false);
+    }
+  }
 
   useEffect(() => {
     setState(loadJob<Job>(id));
@@ -163,6 +186,17 @@ export function LiveRoom({ id }: { id: string }) {
       </div>
       <RoomTimeline run={j} />
       {j.error && <p className="small red" style={{ margin: 0 }}>{j.stage === "failed" ? j.error : `Retrying: ${j.error}`}</p>}
+      {retryError && <p className="small red" role="alert">{retryError}</p>}
+      {j.stage === "failed" && j.roomId && (
+        <div className="row">
+          {(j.error?.endsWith(" is out of Tachi gas") || j.error === "The demo treasury is out of gas. Try again later.") && Boolean((j as Job & { _profiles?: unknown[] })._profiles?.[j.cursor]) && (
+            <button type="button" className="btn small" disabled={retryingAdmission} onClick={retryAdmission}>
+              {retryingAdmission ? "Retrying…" : "Retry seller admission"}
+            </button>
+          )}
+          <Link href={`/rooms/${j.roomId}`}>Check public Room status</Link>
+        </div>
+      )}
     </div>
   );
 
