@@ -91,7 +91,7 @@ export function BidBoard({ sellers }: { sellers: Seller[] }) {
               <rect x="5" y="11" width="14" height="10" rx="2.5" />
               <path d="M8 11V8a4 4 0 0 1 8 0v3" />
             </svg>
-            <b className="mono">{BUDGET.toLocaleString("en-US")}</b> sats locked on Tachi
+            <b className="mono">{BUDGET.toLocaleString("en-US")}</b> BXT locked on Tachi
           </div>
         </div>
         <span className={`bb-state ${closed ? "done" : ""}`}>

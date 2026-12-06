@@ -89,6 +89,7 @@ export default async function Landing() {
           <div className="row lp-sublinks rise" style={{ animationDelay: "520ms" }}>
             <Link href="/attack">Try to overpay it</Link>
             <a href="#how">How it works ↓</a>
+            <Link href="/agents/new">Create your own agent</Link>
           </div>
         </div>
         <div className="lp-visual rise" style={{ animationDelay: "260ms" }}>
@@ -114,6 +115,10 @@ export default async function Landing() {
           <Link href="/attack" className="btn big ghost">
             Try to break it →
           </Link>
+          <div className="row lp-sublinks">
+            <a href={`${EXPLORER}/tx/921306730d4bdc238a9bed85238b55b56df0974bb7d40cf602f5598296008235`} target="_blank" rel="noreferrer">Rejected award on Tachi ↗</a>
+            <a href={`${EXPLORER}/tx/0693f4760608200e4893eacaf74d3c8726253c7104a5a9c9865a78cb5ed876cd`} target="_blank" rel="noreferrer">Successful payout on Tachi ↗</a>
+          </div>
         </Reveal>
         <Reveal delay={150} className="lx-attack-visual">
           <div className="lx-term">
@@ -149,7 +154,7 @@ export default async function Landing() {
         {[
           { v: all.length, k: "Rooms on Tachi" },
           { v: paid.length, k: "Jobs paid" },
-          { v: settled, k: "sats settled" },
+          { v: settled, k: "BXT settled" },
           { v: agents.length, k: "agents on ENS" },
         ].map((s, i) => (
           <Reveal key={s.k} delay={i * 80} className="lx-num">
@@ -241,6 +246,11 @@ export default async function Landing() {
           <span className="eyebrow">Escrow · Tachi</span>
           <h3>Rules enforced on Bitcoin, not by prompts.</h3>
           <p className="muted">The Bindr contract on Tachi Signet holds the budget and checks every award against signed data.</p>
+          <p className="muted">
+            Tachi caps each transaction, including deployments, at 1 million gas. Bindr deploys six smaller modules separately.
+            One router calls them with <code>delegatecall</code>, so they share the same Room state and users interact with one contract address.
+          </p>
+          <a className="lx-link" href={`${EXPLORER}/tx/4b089674a920a9b9e9ebcc4a7041699976bc4894d6ad47118ddceafc47c9117c`} target="_blank" rel="noreferrer">Router deployment on Tachi ↗</a>
           <ul className="rulelist">
             <li>Only the buyer agent can award</li>
             <li>Only the top-ranked offer</li>

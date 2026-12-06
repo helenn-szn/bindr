@@ -167,6 +167,9 @@ export function CreateAgent({ parent, initialRole, resume }: { parent: string; i
               <Link href={`/agents/${j.input.label}`} className="btn small">
                 View {j.input.label}
               </Link>
+              <Link href={`/marketplace?view=agents#agent-${j.input.label}`} prefetch={false} className="btn small ghost">
+                View in Marketplace
+              </Link>
               {j.input.role === "buyer" ? (
                 <Link href="/rooms/new" className="btn small ghost">
                   Open a Room with it

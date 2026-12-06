@@ -79,7 +79,7 @@ export function AttackBox({ offers, top, buyer, explorer }: { offers: Offer[]; t
         <select value={provider} onChange={(e) => setProvider(e.target.value)}>
           {offers.map((o) => (
             <option key={o.name} value={o.name}>
-              {o.name}: signed {n(o.price)} in {o.hours}h
+              {o.name}: signed {n(o.price)} BXT in {o.hours}h
             </option>
           ))}
           <option value={STRANGER}>An agent the coordinator never admitted</option>
@@ -99,7 +99,7 @@ export function AttackBox({ offers, top, buyer, explorer }: { offers: Offer[]; t
           <a href={`${explorer}/address/${buyer}`} target="_blank" rel="noreferrer" className="mono">
             {buyer.slice(0, 6)}…{buyer.slice(-4)} ↗
           </a>
-          {sel ? ` · ${sel.name} signed ${n(sel.price)} in ${sel.hours}h` : ""}
+          {sel ? ` · ${sel.name} signed ${n(sel.price)} BXT in ${sel.hours}h` : ""}
         </p>
         <div className="row">
           <button className="primary" onClick={() => run(true)} disabled={!!busy}>
@@ -146,7 +146,7 @@ export function AttackBox({ offers, top, buyer, explorer }: { offers: Offer[]; t
               )}
               {res.signed && (
                 <p className="small muted" style={{ marginBottom: 0 }}>
-                  The provider signed {n(res.signed.price)} in {res.signed.hours}h; any other terms are an offer it never signed.
+                  The provider signed {n(res.signed.price)} BXT in {res.signed.hours}h; any other terms are an offer it never signed.
                 </p>
               )}
             </>

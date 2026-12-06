@@ -49,7 +49,7 @@ function Visual({ i }: { i: number }) {
             </svg>
           </span>
           <div>
-            <b className="mono">40,000</b> <span className="muted">sats in escrow</span>
+            <b className="mono">40,000</b> <span className="muted">BXT in escrow</span>
           </div>
         </div>
         <div className="mbar">

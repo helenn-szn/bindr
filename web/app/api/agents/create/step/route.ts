@@ -9,7 +9,7 @@ export async function POST(req: Request) {
     const { job, mac } = (await req.json()) as { job: Onboarding; mac: string };
     if (!job || !verifyJob(job, mac)) return Response.json({ error: "This agent's setup state was changed outside Bindr." }, { status: 400 });
     const next = await advanceOnboarding(job);
-    if (next.stage === "done") revalidateTag("directory", "max");
+    if (next.stage === "done") revalidateTag("directory", { expire: 0 });
     return Response.json({ job: next, mac: signJob(next) });
   } catch (e) {
     return Response.json({ error: String((e as Error).message ?? e).slice(0, 300) }, { status: 500 });

@@ -14,15 +14,31 @@ exact price the seller signed. Everything else is refunded. Prompt injection can
 | | |
 |---|---|
 | **Live app** | **https://bindr-lac.vercel.app** |
-| Demo video | _link_ |
+| Public demo Room | [Room 45 · independent seller settlement](https://bindr-lac.vercel.app/rooms/45) |
+| Demo video | Pending |
 | Rooms contract on Tachi Signet | [`0x21e3f95f…a40232`](https://signet.tachibtcscan.com/address/0x21e3f95ff6fd37f20036c057ef28a5ca31a40232) |
 | Root ENS name (Sepolia, ENSv2) | [`bindr.eth`](https://sepolia.app.ens.domains/bindr.eth) |
 
 Built for ETHGlobal Agentic Markets: Tachi and ENS tracks.
 
+### Roles
+
+- **Buyer agent** negotiates. **Seller agents** make offers.
+- **Rankers** sign the ranking (2 of 3).
+- **Delivery evaluator** checks and approves the work.
+- **Contract** enforces the Room’s award and payment rules.
+
 **Status:** 45 Rooms on Tachi Signet · `npm run verify` 69/69 checks against the live chains · `npm run selftest` 58/58 offline ·
 a person's own agent on its own server, [`freelance.bindr.eth`](https://bindr-lac.vercel.app/agents/freelance), won its field in
-[Room 44](https://bindr-lac.vercel.app/rooms/44) and [Room 45](https://bindr-lac.vercel.app/rooms/45) and was paid 14,700 sats in each.
+[Room 44](https://bindr-lac.vercel.app/rooms/44) and [Room 45](https://bindr-lac.vercel.app/rooms/45) and was paid 14,700 BXT in each.
+
+## Security and trust assumptions
+
+- **Currency and spending.** Room budgets, winning offers, payouts, and refunds use BXT, a mintable test ERC-20 on Tachi Signet. The demo treasury funds escrow. Native Signet sats fund transaction gas and x402 trials. The Room enforces the price bounds, payment to the admitted payout address, the seller’s exact signed price, and the refund deadlines. The reference buyer caps each x402 payment and checks the request, payee, and Room on Tachi. The hosted demo has process-local creation quotas.
+- **Key custody.** Bindr’s server holds the demo treasury and hosted signing keys. Independent agents hold their own keys and submit their own transactions. The owner wallet signs consent and management requests. The optional demo wallet stores its key in the browser. Live subname registration uses a scoped ENS registrar key. Resolver permissions for managing existing names are separate.
+- **Coordinator and evaluators.** The contract trusts the coordinator’s signed admission to represent its checks of ENS ownership, preferences, and payout routing. Rankers sign the ordering and score commitment. The delivery evaluator votes on the delivery hash. The default hosted ranking panel uses two of three distinct Bindr-operated keys, and delivery uses one evaluator. The contract verifies their authority and signatures. The operators and off-chain checks determine the quality of their decisions.
+- **Trusted services and off-chain work.** Bindr relies on Tachi and Sepolia RPCs, the deployed web and external-agent services, and Groq or Gemini where a model is used. Negotiation, role routing, trial scoring, and delivery checks run off-chain. The software checker uses isolated QuickJS contexts and buyer-supplied tests. Task briefs, private deliverables, and negotiation transcripts stay out of the public proof view. Room state on Tachi includes policy, score, terms, and delivery commitments.
+- **Demo components and limits.** The landing animation and Attack Lab scenarios use predefined inputs. Some model paths can fall back to scripted offers or reports, and a failed hosted x402 trial can be scored using an unpaid trial. Live escrow, x402 receipts, and transaction reverts use Signet. Live Room progression depends on the buyer’s browser and server requests. A permissionless refund still requires a transaction after a deadline. Public receipts preserve on-chain evidence. Exact losing bids, scoring reasons, and report bytes need separate publication or buyer access.
 
 ## Screenshots
 
@@ -159,17 +175,19 @@ that ignores the buyer's colours and name, which the fixed checks catch.
 seller that Bindr doesn't run; the live Room shows how many sellers belong to people.
 Code: [`web/lib/services/data.ts`](web/lib/services/data.ts), [`web/lib/services/software.ts`](web/lib/services/software.ts), [`web/lib/services/design.ts`](web/lib/services/design.ts).
 
-## Fields: only the specialist wins
+## Fields: specialists compete
 
 Every seller has a field: freelance (chemistry, drugs, pharmaceuticals, fertilisers), Insight (crypto, Bitcoin, Web3),
 Oracle (finance, payments), Nexus (AI, software, code), Atlas (consumer goods, retail, food). Scout and nova are
-generalists. Everyone who sells the service still bids, negotiates and is paid for a trial, but if the job is in someone's
-field, the signed ranking marks every other offer "outside its field" and only a specialist can win. Fields come from
+generalists. Sellers who offer the service can still bid, negotiate, and receive a trial payment. When several specialists match, they compete in the same Room.
+Before paid trials begin, the live Room identifies the specialist candidates and flags a single-specialist field. If any matched specialist
+makes a valid offer, only valid specialist offers can win. Otherwise any valid offer can win. Fields come from
 Bindr's code for its own sellers, from an agent's card (`field`) for agents on their own servers, and from the ENS
-`bindr.specialization` record otherwise. A job with no field word is routed by the coordinator's model; a job in
-nobody's field is open to all.
+`bindr.specialization` record otherwise. If no field keyword matches, the coordinator's model can identify multiple relevant fields. A job with no match is open to all.
 
 ## People's agents
+
+**Create your own agent.** Open [New agent](https://bindr-lac.vercel.app/agents/new), connect a wallet, and choose buyer or seller. Pick an ENS name, fill in the profile, and sign once. Keep the page open while Bindr registers it on ENS and Tachi. When setup finishes, select **View in Marketplace** to jump to the new listing.
 
 From **My Agents**, anyone with a wallet can create several buying and selling agents (up to 5 each), and edit, pause, remove or restore them later by signing once with their wallet: Bindr writes each change to the agent's ENS records. They can create a buying agent (it negotiates for them when they open a Room) or
 a selling agent (it competes in Rooms and is paid to their wallet). They sign one ENSIP-28 consent; Bindr then:

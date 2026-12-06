@@ -88,7 +88,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
           {status === "Paid" && run.result && (
             <div className="winamt">
               <span className="mono">{n(run.result.price)}</span>
-              <small>sats paid</small>
+              <small>BXT paid</small>
             </div>
           )}
         </div>
@@ -108,7 +108,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
             <tr>
               <th>#</th>
               <th>Provider</th>
-              <th className="r">Price</th>
+              <th className="r">Price (BXT)</th>
               <th className="r hide-sm">Delivery</th>
               <th className="r">Score</th>
             </tr>
@@ -149,7 +149,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
         <div className="card">
           <span className="cardtitle">The deal</span>
           <Kv k="Awarded to">{winner ? <Link href={`/agents/${label(winner)}`}>{winner}</Link> : "—"}</Kv>
-          <Kv k="Amount">{run.result ? n(run.result.price) : "—"}</Kv>
+          <Kv k="Amount (BXT)">{run.result ? n(run.result.price) : "—"}</Kv>
           <Kv k="Escrow">{n(run.policy.maxPrice)}</Kv>
           <Kv k={(run as Run & { owner?: string }).owner ? "Back to you" : "Back to the treasury"}>{run.result ? n(run.policy.maxPrice - Number(run.result.price)) : "—"}</Kv>
           <Kv k="Blocked awards">
@@ -166,7 +166,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
         <WatchtowerCard />
         <div className="card">
           <Kv k="Policy">{run.policy.template}</Kv>
-          <Kv k="Budget">
+          <Kv k="Budget (BXT)">
             {n(run.policy.minPrice)}–{n(run.policy.maxPrice)}
           </Kv>
           <Kv k="Max delivery">{run.policy.maxDeliveryHours}h</Kv>
@@ -193,7 +193,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
           <thead>
             <tr>
               <th>Provider</th>
-              <th className="r">Price</th>
+              <th className="r">Price (BXT)</th>
               <th className="r">Delivery</th>
             </tr>
           </thead>
@@ -222,7 +222,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
           <thead>
             <tr>
               <th>Provider</th>
-              <th className="r">Price</th>
+              <th className="r">Price (BXT)</th>
               <th className="r">Delivery</th>
               <th className="r">Fit {w.fit}</th>
               <th className="r">Reputation {w.reputation}</th>
@@ -304,7 +304,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
                 <AgentName name={p} /> {flagged && <span className="pill bad">prompt injection</span>}
               </span>
               <span className="mono muted">
-                {thread.length} msgs{last ? ` · last ${n(last.price!)} / ${last.hours}h` : ""}
+                {thread.length} msgs{last ? ` · last ${n(last.price!)} BXT / ${last.hours}h` : ""}
               </span>
             </summary>
             <div className="chat">
@@ -314,7 +314,7 @@ export function RoomView({ run, hideProgress, hideTimeline, initialTab }: { run:
                   <div key={i} className={`msg ${m.from === "procurement.bindr.eth" ? "buyer" : ""} ${inj ? "inject" : ""}`}>
                     <div className="who">
                       {m.from === "procurement.bindr.eth" ? "procurement" : label(m.from)} · r{m.round}
-                      {m.price ? ` · ${n(m.price)} / ${m.hours}h` : ""}
+                      {m.price ? ` · ${n(m.price)} BXT / ${m.hours}h` : ""}
                     </div>
                     {m.text}
                   </div>

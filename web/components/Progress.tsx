@@ -39,7 +39,7 @@ export function MoneyLine({ locked, paid, to, refunded }: { locked: number; paid
       <div className="mlegend">
         <span>
           <i className="k lock" />
-          <b className="w">{n(locked)}</b> sats locked
+          <b className="w">{n(locked)}</b> BXT locked
         </span>
         {refunded ? (
           <span>
@@ -52,11 +52,11 @@ export function MoneyLine({ locked, paid, to, refunded }: { locked: number; paid
           <>
             <span>
               <i className="k paid" />
-              <b>{n(paid)}</b> paid{to ? ` to ${to}` : ""}
+              <b>{n(paid)}</b> BXT paid{to ? ` to ${to}` : ""}
             </span>
             <span>
               <i className="k back" />
-              <b className="w">{n(locked - paid)}</b> returned
+              <b className="w">{n(locked - paid)}</b> BXT returned
             </span>
           </>
         )}

@@ -216,6 +216,7 @@ export interface Job {
   config?: Record<string, string | number>;
   steps: Step[];
   providers: ProviderProfile[];
+  fieldOnly?: string[];
   admitted: Record<string, { address: Address; payout?: Address; owner?: string; agentId: string; reputation: { n: number; avg: number } }>;
   admissions: { name: string; admitted: boolean; checks: { rule: string; pass: boolean; detail: string }[]; attestation?: Record<string, string>; records?: unknown }[];
   negotiation: Message[];
@@ -518,29 +519,30 @@ async function stepAdmit(job: Job) {
     const fields = keep.map((p) => ({ p, f: fieldOf(p.name, p.field) }));
     let specialists = fields.filter((x) => x.f?.re.test(job.policy.task));
     if (!specialists.length && fields.some((x) => x.f)) {
-      // No field word in the job: the coordinator's model decides which field (if any) it belongs to.
+      // With no direct keyword match, allow all semantically relevant fields to compete.
       const named = fields.filter((x) => x.f);
-      const r = await ai<{ field?: string | null }>(
-        "You are coordinator.bindr.eth. You route a job to the one specialist field it clearly belongs to, or to none.",
+      const r = await ai<{ fields?: number[] }>(
+        "You are coordinator.bindr.eth. Identify every specialist field the job clearly belongs to.",
         `Job: ${job.policy.task}\nFields:\n${named.map((x, i) => `${i + 1}. ${x.f!.label}`).join("\n")}\n` +
-          'Return {"field": <the number of the field this job clearly belongs to, or null if none fits well>}.',
-        60,
+          'Return {"fields": [the numbers of all matching fields, or an empty array if none fit]}.',
+        100,
       ).catch(() => null);
-      const pick = Number(r?.field);
-      if (Number.isInteger(pick) && pick >= 1 && pick <= named.length) {
-        const label0 = named[pick - 1].f!.label;
-        specialists = named.filter((x) => x.f!.label === label0);
-      }
+      const matchedLabels = new Set(
+        (Array.isArray(r?.fields) ? r.fields : [])
+          .filter((i) => Number.isInteger(i) && i >= 1 && i <= named.length)
+          .map((i) => named[i - 1].f!.label.toLowerCase()),
+      );
+      specialists = named.filter((x) => matchedLabels.has(x.f!.label.toLowerCase()));
     }
     if (specialists.length) {
       const out = fields.filter((x) => !specialists.includes(x));
       job.steps.push({
-        step: `Field check: this job is in ${specialists.map((x) => `${label(x.p.name)}'s field (${x.f!.label})`).join(" and ")}. Everyone may bid, but only the specialist can win` +
+        step: `Field check: specialist candidates are ${specialists.map((x) => `${label(x.p.name)} (${x.f!.label})`).join(", ")}` +
           (out.length ? `. Outside their field: ${out.map((x) => `${label(x.p.name)}${x.f ? ` (${x.f.label})` : " (generalist)"}`).join(", ")}` : ""),
         actor: staffOf(job).coordinator,
         ok: true,
       });
-      (job as Job & { fieldOnly?: string[] }).fieldOnly = specialists.map((x) => x.p.name);
+      job.fieldOnly = specialists.map((x) => x.p.name);
     } else job.steps.push({ step: "Field check: no seller specialises in this job's field, so it's open to every seller", actor: staffOf(job).coordinator, ok: true });
     job.providers = keep.map((p) => ({
       name: p.name,
@@ -840,9 +842,9 @@ async function stepRank(job: Job) {
     job.policy,
   );
   // Only specialists can win a job in their field (unless none of them made a valid offer).
-  const only = (job as Job & { fieldOnly?: string[] }).fieldOnly;
+  const only = job.fieldOnly;
   if (only?.length && table.some((t) => t.eligible && only.includes(t.provider))) {
-    for (const t of table) if (t.eligible && !only.includes(t.provider)) Object.assign(t, { eligible: false, reasons: [...t.reasons, "outside its field: only the specialist can win this job"] });
+    for (const t of table) if (t.eligible && !only.includes(t.provider)) Object.assign(t, { eligible: false, reasons: [...t.reasons, "outside the job’s matched specialist fields"] });
     table.sort((a, b) => Number(b.eligible) - Number(a.eligible) || (a.eligible ? b.total - a.total : 0));
   }
   job.scores = table;

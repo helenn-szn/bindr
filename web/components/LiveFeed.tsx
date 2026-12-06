@@ -46,7 +46,7 @@ export function LiveFeed({
               <div key={i} className={`msg pop ${buyer ? "buyer" : ""}`}>
                 <div className="who">
                   {buyer ? `${label(BUYER)} → ${label(m.to)}` : label(m.from)}
-                  {m.price ? ` · ${n(m.price)} sats / ${m.hours}h` : ""}
+                  {m.price ? ` · ${n(m.price)} BXT / ${m.hours}h` : ""}
                 </div>
                 {m.text}
               </div>

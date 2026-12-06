@@ -113,13 +113,13 @@ export function MyRooms() {
       <div className="kpi">
         <span className="kk">Paid to agents</span>
         <span className="kpv g">
-          {n(paidOut)} <small>sats</small>
+          {n(paidOut)} <small>BXT</small>
         </span>
       </div>
       <div className="kpi">
         <span className="kk">Returned to you</span>
         <span className="kpv b">
-          {n(returned)} <small>sats</small>
+          {n(returned)} <small>BXT</small>
         </span>
       </div>
     </div>

@@ -19,6 +19,7 @@ type Job = Run & {
   draft?: Record<string, { price: number; hours: number; terms: string }>;
   staff?: { buyer: string };
   providers: { name: string; owner?: string; endpoint?: string }[];
+  fieldOnly?: string[];
   attempts: number;
   recruit?: RecruitSpec;
   report?: string;
@@ -75,9 +76,14 @@ function headline(j: Job) {
   }
 }
 
+function trialReview(job: Job) {
+  return job.stage === "trial" && job.cursor === 0 && job.providers.some((p) => job.fieldOnly?.includes(p.name));
+}
+
 export function LiveRoom({ id }: { id: string }) {
   const [state, setState] = useState<{ job: Job; mac: string } | null | undefined>(undefined);
   const running = useRef(false);
+  const [approvedTrial, setApprovedTrial] = useState<string>();
 
   useEffect(() => {
     setState(loadJob<Job>(id));
@@ -86,11 +92,12 @@ export function LiveRoom({ id }: { id: string }) {
   useEffect(() => {
     if (!state || running.current) return;
     if (state.job.stage === "done" || state.job.stage === "failed") return;
+    if (trialReview(state.job) && approvedTrial !== id) return;
     running.current = true;
     (async () => {
       let cur = state;
       let hiccups = 0;
-      while (cur.job.stage !== "done" && cur.job.stage !== "failed") {
+      while (cur.job.stage !== "done" && cur.job.stage !== "failed" && (!trialReview(cur.job) || approvedTrial === id)) {
         try {
           const r = await fetch("/api/jobs/step", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cur) });
           const body = await r.json().catch(() => ({}));
@@ -121,7 +128,7 @@ export function LiveRoom({ id }: { id: string }) {
       }
       running.current = false;
     })();
-  }, [state, id]);
+  }, [state, id, approvedTrial]);
 
   if (state === undefined) return <p className="muted">Loading…</p>;
   if (state === null)
@@ -142,13 +149,15 @@ export function LiveRoom({ id }: { id: string }) {
   const sats = pays.reduce((t, s) => t + Number(/pays ([\d,]+) sats/.exec(s.step)![1].replace(/,/g, "")), 0);
   const attacks = j.steps.filter((s) => s.step.startsWith("Attack")).length;
   const latest = [...j.steps].reverse().slice(0, 6);
+  const specialists = j.providers.filter((p) => j.fieldOnly?.includes(p.name));
+  const reviewingTrials = trialReview(j) && approvedTrial !== id;
 
   const head = (
     <div className="card lv-head">
       <div className="row lv-top">
         <div className="row" style={{ minWidth: 0, gap: 10 }}>
           {live ? <span className="spinner" aria-hidden /> : <span className={`lv-done ${refunded || j.stage === "failed" ? "bad" : ""}`}>{refunded || j.stage === "failed" ? "!" : "✓"}</span>}
-          <b className="lv-title">{headline(j)}</b>
+          <b className="lv-title">{reviewingTrials ? "Review eligibility before paid trials" : headline(j)}</b>
         </div>
         {j.roomId && <span className="pill">Room #{j.roomId}</span>}
       </div>
@@ -172,6 +181,20 @@ export function LiveRoom({ id }: { id: string }) {
     <div className="lv">
       <div className="lv-main">
         {head}
+        {reviewingTrials && (
+          <section className="card" aria-labelledby="trial-eligibility">
+            <h2 id="trial-eligibility">
+              {specialists.length === 1 ? "One matched specialist" : `${specialists.length} matched specialists`}
+            </h2>
+            <ul>
+              {j.providers.map((p) => (
+                <li key={p.name}>{p.name} · {j.fieldOnly?.includes(p.name) ? "Specialist candidate" : "Eligible only if no specialist makes a valid offer"}</li>
+              ))}
+            </ul>
+            <p>All listed sellers can receive a trial payment in Signet sats. If at least one specialist makes a valid offer, only valid specialist offers can win.</p>
+            <button type="button" className="btn" onClick={() => setApprovedTrial(id)}>Continue to paid trials</button>
+          </section>
+        )}
         {j.stage === "negotiate" || j.stage === "trial" || j.stage === "rank" || (j.negotiation?.length ?? 0) > 0 ? (
           <LiveFeed
             messages={j.negotiation ?? []}
@@ -220,7 +243,7 @@ export function LiveRoom({ id }: { id: string }) {
         <div className="card lv-money">
           <span className="cardtitle">Escrow</span>
           <div className="lv-big">
-            <b className="mono">{nn(j.policy.maxPrice)}</b> <span className="muted">sats locked</span>
+            <b className="mono">{nn(j.policy.maxPrice)}</b> <span className="muted">BXT locked</span>
           </div>
           <div className="kv">
             <span className="k">Offers allowed</span>

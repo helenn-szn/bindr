@@ -42,34 +42,17 @@ const FLOWS: Flow[] = [
 ];
 const presetFor = (k: SoftwareKind) => SOFTWARE_PRESETS.find((p) => p.kind === k)!.spec;
 
-/** Prices are bitcoin, paid in sats on Tachi (1 BTC = 100,000,000 sats). The buyer can type in either unit. */
-type Unit = "sats" | "BTC";
-const SATS = 100_000_000;
-const fmtBtc = (sats: number) => (sats / SATS).toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
-function MoneyInput({ id, sats, unit, onChange }: { id: string; sats: number; unit: Unit; onChange: (sats: number) => void }) {
-  const [text, setText] = useState(unit === "sats" ? String(sats) : fmtBtc(sats));
-  useEffect(() => setText(unit === "sats" ? String(sats) : fmtBtc(sats)), [unit]); // eslint-disable-line react-hooks/exhaustive-deps
+function MoneyInput({ id, amount, onChange }: { id: string; amount: number; onChange: (amount: number) => void }) {
   return (
-    <>
-      <div className="moneyin">
-        <span className="money-sym" aria-hidden>
-          ₿
-        </span>
-        <input
-          id={id}
-          inputMode="decimal"
-          value={text}
-          onChange={(e) => {
-            const t = e.target.value.replace(/[^\d.]/g, "");
-            setText(t);
-            const n = Number(t);
-            if (Number.isFinite(n)) onChange(unit === "sats" ? Math.round(n) : Math.round(n * SATS));
-          }}
-        />
-        <span className="money-unit">{unit}</span>
-      </div>
-      <span className="money-alt">{unit === "sats" ? `= ${fmtBtc(sats)} BTC` : `= ${sats.toLocaleString()} sats`}</span>
-    </>
+    <div className="moneyin">
+      <input id={id} inputMode="numeric" value={amount || ""} onChange={(e) => {
+        const text = e.target.value;
+        if (!/^\d*$/.test(text)) return;
+        const next = Number(text);
+        if (Number.isSafeInteger(next)) onChange(next);
+      }} />
+      <span className="money-unit">BXT</span>
+    </div>
   );
 }
 
@@ -121,7 +104,6 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const [min, setMin] = useState(10_000);
   const [max, setMax] = useState(40_000);
   const [hours, setHours] = useState(24);
-  const [unit, setUnit] = useState<Unit>("sats");
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]["id"]>("balanced");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -194,23 +176,16 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       </>
       )}
       <div className="pricehead">
-        <span className="pricehead-t">Budget</span>
-        <div className="unitseg" role="group" aria-label="Show prices in">
-          {(["sats", "BTC"] as const).map((u) => (
-            <button type="button" key={u} className={unit === u ? "on" : ""} aria-pressed={unit === u} onClick={() => setUnit(u)}>
-              {u}
-            </button>
-          ))}
-        </div>
+        <span className="pricehead-t">Budget in BXT test tokens</span>
       </div>
       <div className="grid g3f">
         <div>
           <label htmlFor="min">Minimum price</label>
-          <MoneyInput id="min" sats={min} unit={unit} onChange={setMin} />
+          <MoneyInput id="min" amount={min} onChange={setMin} />
         </div>
         <div>
           <label htmlFor="max">Maximum price</label>
-          <MoneyInput id="max" sats={max} unit={unit} onChange={setMax} />
+          <MoneyInput id="max" amount={max} onChange={setMax} />
         </div>
         <div>
           <label htmlFor="hours">Deliver within</label>
@@ -288,10 +263,10 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
             <path d="M8 11V8a4 4 0 0 1 8 0v3" />
           </svg>
           <span>{(Number.isFinite(max) ? max : 0).toLocaleString("en-US")}</span>
-          <small>sats</small>
+          <small>BXT</small>
         </div>
         <p className="muted small" style={{ margin: 0 }}>
-          Offers between {(Number.isFinite(min) ? min : 0).toLocaleString("en-US")} and {(Number.isFinite(max) ? max : 0).toLocaleString("en-US")} sats, delivered within {hours}h.
+          Offers between {min.toLocaleString("en-US")} and {max.toLocaleString("en-US")} BXT, delivered within {hours}h.
         </p>
       </div>
       <div className="card">

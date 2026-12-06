@@ -8,6 +8,7 @@ import { MoneyLine } from "@/components/Progress";
 import { label } from "@/lib/fleet";
 import { LocalReport } from "@/components/LocalReport";
 import { TaskTitle } from "@/components/TaskTitle";
+import { PublicRoomEvidence } from "@/components/PublicRoomEvidence";
 
 export const revalidate = 30;
 export const dynamicParams = true;
@@ -49,7 +50,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
             refunded={r.status === "Refunded"}
           />
           <div className="kv">
-            <span className="k">Budget</span>
+            <span className="k">Budget (BXT)</span>
             <span className="v">
               {r.minPrice.toLocaleString("en-US")}–{r.maxPrice.toLocaleString("en-US")}
             </span>
@@ -68,6 +69,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
             </p>
           )}
         </div>
+        <PublicRoomEvidence room={r} />
         {["Delivered", "Paid", "Refunded"].includes(r.status) && <LocalReport roomId={r.id} onChainHash={r.deliveryHash} winner={r.winnerName} task={r.task} />}
       </div>
     </>

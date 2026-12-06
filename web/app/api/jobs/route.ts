@@ -63,7 +63,9 @@ async function handle(req: Request) {
     if (bad) return Response.json({ error: bad }, { status: 400 });
   } else if (!body.task || String(body.task).trim().length < 8) return Response.json({ error: "Describe the task in a sentence or two." }, { status: 400 });
   const min = Number(body.minPrice), max = Number(body.maxPrice), hours = Number(body.maxDeliveryHours);
-  if (!(min > 0 && max > min)) return Response.json({ error: "The maximum budget must be above the minimum." }, { status: 400 });
+  if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || !(min > 0 && max > min)) {
+    return Response.json({ error: "Enter whole BXT amounts, with the maximum budget above the minimum." }, { status: 400 });
+  }
   if (!(hours >= 1 && hours <= 72)) return Response.json({ error: "Delivery time must be between 1 and 72 hours." }, { status: 400 });
 
   // Using your own buying agent: prove with a wallet signature that you own it.

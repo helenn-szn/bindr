@@ -9,6 +9,7 @@ export type ChainRoom = {
   status: (typeof STATUS)[number];
   buyer: string;
   refundTo: string;
+  escrowToken: string;
   winner: string | null;
   winnerName: string | null;
   price: number;
@@ -28,7 +29,7 @@ export function nameOf(address?: string | null) {
 }
 
 type RawRoom = {
-  cfg: { buyer: string; refundTo: string; minPrice: bigint; maxPrice: bigint; maxDeliverySeconds: number };
+  cfg: { buyer: string; refundTo: string; token: string; minPrice: bigint; maxPrice: bigint; maxDeliverySeconds: number };
   status: number;
   winner: string;
   price: bigint;
@@ -45,6 +46,7 @@ export async function chainRoom(id: number, dir?: Directory | null): Promise<Cha
       status: STATUS[r.status] ?? "None",
       buyer: r.cfg.buyer,
       refundTo: r.cfg.refundTo,
+      escrowToken: r.cfg.token,
       winner,
       winnerName: nameFor(dir === undefined ? await directory() : dir, winner) ?? nameOf(winner),
       price: Number(r.price),

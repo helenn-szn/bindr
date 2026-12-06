@@ -54,7 +54,7 @@ export function RoomDemo() {
         <div className="verdict ok">
           <b>award(insight, 28,000)</b>
           <span>✓ Top-ranked · signed price · 2 of 3 evaluators</span>
-          <em>Paid 28,000 · 12,000 back to the treasury</em>
+          <em>Paid 28,000 BXT · 12,000 BXT back to the treasury</em>
         </div>
         </div>
       </div>
