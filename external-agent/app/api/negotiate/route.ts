@@ -17,7 +17,11 @@ export async function POST(req: Request) {
     const pushed = /lower|cheaper|improve|price|discount|reduce/i.test(buyerMessage ?? "");
     const price = round <= 1 ? open : Math.max(floor, round100(pushed ? (open + floor) / 2 : open - (open - floor) / 4));
     const hours = Math.max(a.deliveryHours, 1);
-    const terms = `${a.title}: ${room.task.split(/[.:]/)[0].slice(0, 90)}, sourced numbers and a one-page summary, in ${hours}h`;
+    const softwareJob = /^(Fix the bugs in|Build the API handler|Write) `/.test(room.task);
+    const scope = a.debugging && softwareJob
+      ? "deliver JavaScript that preserves the requested interface and handles edge cases"
+      : "sourced numbers and a one-page summary";
+    const terms = `${a.title}: ${room.task.split(/[.:]/)[0].slice(0, 90)}, ${scope}, in ${hours}h`;
     const lines =
       round <= 1
         ? [

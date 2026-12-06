@@ -12,7 +12,7 @@ export async function GET(req: Request) {
       runtime: "external",
       role: a.role,
       services: a.role === "provider" ? a.services : undefined,
-      field: a.role === "provider" ? turf() : undefined,
+      field: a.role === "provider" ? a.field ?? turf() : undefined,
       name: a.name,
       title: a.title,
       persona: a.persona,

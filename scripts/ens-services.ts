@@ -4,7 +4,8 @@
  *   1. bindr.eth publishes a versioned rulebook for each: bindr.rulebook[data-processing][1], [software][1], [design][1]
  *   2. Sellers list what they sell in bindr.service (comma-separated):
  *        Insight  research + software           Oracle  research + software + design
- *        Atlas    research + data + design      Nexus, Scout, freelance (a person's agent)  all four
+ *        Atlas    research + data + design      Nexus, Scout  all four
+ *        freelance (a person's agent)  software
  *
  * Usage: npm run ens:services            (shows what it would write)
  *        npm run ens:services -- --send  (writes on Sepolia with the team key; safe to re-run)
@@ -106,8 +107,8 @@ const SELLS: Record<string, string> = {
   nexus: "market-research,data-processing,software,design,education,recruitment",
   scout: "market-research,data-processing,software,design,education,recruitment",
 };
-// People's own sellers on their own servers sell everything their card lists (written with the registrar key).
-const PEOPLE: Record<string, string> = { freelance: "market-research,data-processing,software,design,education,recruitment" };
+// Service listings for independent sellers (written with the registrar key).
+const PEOPLE: Record<string, string> = { freelance: "software" };
 for (const [label, services] of Object.entries(PEOPLE)) {
   const name = `${label}.${root}`;
   const resolver = (await pub.getEnsResolver({ name: normalize(name) }).catch(() => null)) as Address | null;

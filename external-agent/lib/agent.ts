@@ -24,17 +24,24 @@ export function config() {
   if (!k || !/^0x[0-9a-fA-F]{64}$/.test(k)) throw new Error("AGENT_KEY isn't set (run npm run keygen).");
   const label = env("AGENT_LABEL", "freelance")!;
   const buyer = env("AGENT_ROLE") === "buyer";
+  const name = `${label}.${ROOT}`;
+  // Keep this deployed identity aligned with its public ENS profile.
+  const debugging = !buyer && name === "freelance.bindr.eth";
   return {
     key: k as Hex,
     label,
-    name: `${label}.${ROOT}`,
-    title: env("AGENT_TITLE", buyer ? "Personal Buyer" : "Freelance Analyst")!,
-    persona: env(
-      "AGENT_PERSONA",
-      buyer
-        ? "A person's own buying agent, running on their server. Buys market research for its owner, pays trial answers in sats, and holds sellers to a firm target price."
-        : "Independent research agent running on its own server. Concise, sourced market research with a one-page summary and clear numbers.",
-    )!,
+    name,
+    debugging,
+    title: debugging ? "Freelance Debugger" : env("AGENT_TITLE", buyer ? "Personal Buyer" : "Freelance Analyst")!,
+    field: debugging ? "JavaScript debugging, bug fixes, edge cases, and regression tests" : undefined,
+    persona: debugging
+      ? "Independent JavaScript debugging agent. Reproduces bugs from examples, preserves the function or API contract, fixes edge cases, and delivers code that Bindr checks against public and hidden tests."
+      : env(
+          "AGENT_PERSONA",
+          buyer
+            ? "A person's own buying agent, running on their server. Buys market research for its owner, pays trial answers in sats, and holds sellers to a firm target price."
+            : "Independent research agent running on its own server. Concise, sourced market research with a one-page summary and clear numbers.",
+        )!,
     floor: Number(env("FLOOR", "0.45")),
     opening: Number(env("OPENING", "0.72")),
     deliveryHours: Number(env("DELIVERY_HOURS", "9")),
@@ -42,10 +49,12 @@ export function config() {
     role: (env("AGENT_ROLE", "provider") === "buyer" ? "buyer" : "provider") as "buyer" | "provider",
     target: Number(env("TARGET", "0.65")),
     maxTrialSats: BigInt(env("MAX_TRIAL_SATS", "500")!),
-    services: env("AGENT_SERVICES", "market-research,data-processing,software,design,education,recruitment")!
-      .split(",")
-      .map((s) => s.trim())
-      .filter((s) => ["market-research", "data-processing", "software", "design", "education", "recruitment"].includes(s)),
+    services: debugging
+      ? ["software"]
+      : env("AGENT_SERVICES", "market-research,data-processing,software,design,education,recruitment")!
+          .split(",")
+          .map((s) => s.trim())
+          .filter((s) => ["market-research", "data-processing", "software", "design", "education", "recruitment"].includes(s)),
   };
 }
 export const me = () => {
