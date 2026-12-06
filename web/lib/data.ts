@@ -25,8 +25,6 @@ export interface Scored {
   fit: number;
   reputation: { n: number; avg: number };
   eligible: boolean;
-  matchesResearchNiche?: boolean;
-  debuggingTrialPassed?: boolean;
   reasons: string[];
   parts: { fit: number; reputation: number; price: number; speed: number };
   total: number;
