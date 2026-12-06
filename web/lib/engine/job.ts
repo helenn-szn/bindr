@@ -34,7 +34,8 @@ import { DATA_SERVICE, answersFrom, compare, datasetHash, deliverable, describe,
 import { EDUCATION_SERVICE, KIND_LABEL as EDU_LABEL, check as checkEdu, clean as cleanEdu, describe as eduDescribe, specHash as eduHash, type EduSpec } from "../services/education";
 import { RECRUIT_SERVICE, agreement, check as checkShortlist, publicSpec as publicRecruit, describe as recruitDescribe, reference, shortlistFrom, specHash as recruitHash, table as recruitTable, type RecruitSpec } from "../services/recruit";
 import { DESIGN_SERVICE, KIND_LABEL, checkAll, deliverable as designDeliverable, describe as designDescribe, specHash as designHash, svgFrom, type DesignSpec } from "../services/design";
-import { SOFTWARE_SERVICE, codeFrom, deliverable as softDeliverable, describe as softDescribe, failures, passed, publicSpec, runTests, specHash, type SoftwareSpec } from "../services/software";
+import { SOFTWARE_SERVICE, isDebuggingSeller, codeFrom, deliverable as softDeliverable, describe as softDescribe, failures, passed, publicSpec, runTests, specHash, type SoftwareSpec } from "../services/software";
+import { researchSpecialists } from "../services/researchNiches";
 import { CARELESS, writeCode, writeDesign, judgeDesign, eduTrial, writeEducation, writeShortlist, buyerTurn, evaluateDelivery, providerTurn, scoreTrials, trial, useBudget, writeReport, type BuyerProfile, type Message, type ProviderProfile } from "./agents";
 
 const bindrAbi = bAbi() as Abi;
@@ -441,8 +442,10 @@ async function stepAdmit(job: Job) {
     const found = await discover(null, [agent(label(staffOf(job).delivery)).tachi.address], job.policy);
     const keep: (Profile & { ok: boolean; owner?: string; endpoint?: string; field?: string })[] = [];
     const escrow = addr("EscrowToken").toLowerCase();
+    const debugging = softOf(job)?.kind === "debug";
     for (const f of found) {
       const name = f.profile.name;
+      if (debugging && !isDebuggingSeller(name)) continue;
       // ENSIP-28: accounts the name lists, each with its own signed consent.
       const [keys, owners, prefRaw] = await Promise.all([
         ownedAccounts(ens as never, name, TACHI_ID),
@@ -467,6 +470,10 @@ async function stepAdmit(job: Job) {
           const card = await readCard(ep);
           runnable = card.address.toLowerCase() === acct && card.name === name;
           runDetail = runnable ? `external agent at ${new URL(ep).host}` : `card at ${new URL(ep).host} doesn't match the registry`;
+          if (runnable && debugging && !card.services?.includes(SOFTWARE_SERVICE)) {
+            runnable = false;
+            runDetail = "external card does not advertise software support";
+          }
           if (runnable) {
             endpoint = ep;
             cardPayout = card.payout;
@@ -695,7 +702,8 @@ async function stepTrial(job: Job) {
     if (paid && job.attempts < 2) throw e; // paid but no answer yet: retry the same payment
     if (p.endpoint) {
       // Never write an answer on an external agent's behalf.
-      job.steps.push({ step: `x402 trial with ${p.name} didn't complete (${String((e as Error).message).slice(0, 120)}); no trial answer`, actor: staffOf(job).buyer, ok: false });
+      const paymentStatus = paid ? "payment sent, no trial answer returned" : "no trial payment was recorded";
+      job.steps.push({ step: `x402 trial with ${p.name} didn't complete (${String((e as Error).message).slice(0, 120)}); ${paymentStatus}`, actor: staffOf(job).buyer, ok: false });
       job.trials[p.name] = "(no trial answer)";
     } else {
       job.steps.push({ step: `x402 trial with ${p.name} didn't complete (${String((e as Error).message).slice(0, 120)}); scored on an unpaid trial instead`, actor: staffOf(job).buyer, ok: false });
@@ -761,7 +769,8 @@ async function stepRank(job: Job) {
     fit = {};
     for (const [n, a] of answers) {
       const res = await runTests(codeFrom(a), sw.fn, sw.tests);
-      fit[n] = Math.max(10, Math.round((100 * passed(res)) / Math.max(1, res.length)));
+      const percent = Math.round((100 * passed(res)) / Math.max(1, res.length));
+      fit[n] = sw.kind === "debug" ? percent : Math.max(10, percent);
     }
     perEvaluator = Object.fromEntries(staffOf(job).rankers.map((e) => [e, { ...fit }]));
     job.steps.push({ step: `Evaluators ran each seller's code on the ${sw.tests.length} visible tests in a sandbox: ${Object.entries(fit).map(([n, f]) => `${label(n)} ${f}%`).join(", ")}`, actor: staffOf(job).rankers.join(", "), ok: true });
@@ -801,6 +810,7 @@ async function stepRank(job: Job) {
   }
   job.steps.push({ step: `${job.offers.length} providers sign offers bound to Room ${job.roomId}`, actor: "providers", ok: true });
   const signedProviders = new Set(job.offers.map((offer) => offer.name));
+  const researchMatches = job.policy.service === "market-research" ? researchSpecialists(job.policy.task, job.providers) : null;
   const table = rank(
     job.providers.map(({ name }) => ({
       provider: name,
@@ -809,6 +819,8 @@ async function stepRank(job: Job) {
       fit: fit[name] ?? 60,
       reputation: job.admitted[name].reputation,
       signed: signedProviders.has(name),
+      ...(researchMatches ? { matchesResearchNiche: researchMatches.has(name) && Boolean(job.trials[name]) && job.trials[name] !== "(no trial answer)" } : {}),
+      ...(softOf(job)?.kind === "debug" ? { debuggingTrialPassed: isDebuggingSeller(name) && fit[name] === 100 } : {}),
     })),
     job.policy,
   );

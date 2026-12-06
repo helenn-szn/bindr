@@ -57,6 +57,8 @@ export interface Bid {
   deliveryHours: number;
   fit: number; // trial-task score 0-100, from the ranking evaluators
   signed?: boolean;
+  debuggingTrialPassed?: boolean;
+  matchesResearchNiche?: boolean;
   reputation: { n: number; avg: number }; // trusted ratings from AgentRegistry
 }
 
@@ -73,6 +75,8 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
 /** Weighted score. Offers that break a Room rule are listed but not ranked. */
 export function score(b: Bid, p: Policy): Scored {
   const reasons: string[] = [];
+  if (b.debuggingTrialPassed === false) reasons.push("No passing debugging trial");
+  if (b.matchesResearchNiche === false) reasons.push("Offer is outside the requested research niche");
   if (b.signed === false) reasons.push("No verified seller signature");
   if (b.price > p.maxPrice) reasons.push(`price ${b.price} is over the maximum ${p.maxPrice}`);
   if (b.price < p.minPrice) reasons.push(`price ${b.price} is under the minimum ${p.minPrice}`);

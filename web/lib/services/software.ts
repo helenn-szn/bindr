@@ -9,6 +9,9 @@
 import { keccak256, stringToHex, type Hex } from "viem";
 
 export const SOFTWARE_SERVICE = "software";
+
+/** The agents designated to handle Debugging Rooms. */
+export const isDebuggingSeller = (name: string) => /^(freelance|cedar)\./i.test(name);
 export const MAX_CODE = 8_000;
 
 export type Test = { args: unknown[]; expect: unknown; hidden?: boolean };

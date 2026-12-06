@@ -14,7 +14,7 @@ import { RecruitEditor } from "./RecruitEditor";
 import { EDUCATION_SERVICE, type EduKind, type EduSpec } from "@/lib/services/education";
 import { RECRUIT_SERVICE, SAMPLE_RECRUIT, type RecruitSpec } from "@/lib/services/recruit";
 import { FlowPicker, type FlowOption } from "./FlowPicker";
-import { SOFTWARE_PRESETS, SOFTWARE_SERVICE, type SoftwareKind, type SoftwareSpec } from "@/lib/services/software";
+import { SOFTWARE_PRESETS, SOFTWARE_SERVICE, isDebuggingSeller, type SoftwareKind, type SoftwareSpec } from "@/lib/services/software";
 import { DESIGN_SERVICE, SAMPLE_DESIGN, SAMPLE_IMAGE, type DesignKind, type DesignSpec } from "@/lib/services/design";
 import { DATA_SERVICE, SAMPLE_QUERIES, sampleCsv, type DataSpec } from "@/lib/services/data";
 
@@ -100,7 +100,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const isData = service === DATA_SERVICE;
   const isSoftware = service === SOFTWARE_SERVICE;
   const [software, setSoftware] = useState<SoftwareSpec>(presetFor("generate"));
-  const sellers = crew.filter((a) => (a.service ?? "market-research").split(",").map((x) => x.trim()).includes(service));
+  const sellers = crew.filter((a) => (a.service ?? "market-research").split(",").map((x) => x.trim()).includes(service) && (flow.code !== "debug" || isDebuggingSeller(a.name)));
   const [min, setMin] = useState(10_000);
   const [max, setMax] = useState(40_000);
   const [hours, setHours] = useState(24);

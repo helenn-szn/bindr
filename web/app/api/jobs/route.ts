@@ -4,8 +4,9 @@ import { agentKeys } from "@/lib/engine/keys";
 import { directory } from "@/lib/directory";
 import { rulebook } from "@/lib/rulebook";
 import { roomMessage } from "@/lib/messages";
+import { readCard, safeEndpoint } from "@/lib/external";
 import { DATA_SERVICE, validate, type DataSpec } from "@/lib/services/data";
-import { SOFTWARE_SERVICE, validate as validateSoftware, type SoftwareSpec } from "@/lib/services/software";
+import { SOFTWARE_SERVICE, isDebuggingSeller, validate as validateSoftware, type SoftwareSpec } from "@/lib/services/software";
 import { EDUCATION_SERVICE, clean as cleanEdu, validate as validateEdu, type EduSpec } from "@/lib/services/education";
 import { RECRUIT_SERVICE, clean as cleanRecruit, validate as validateRecruit, type RecruitSpec } from "@/lib/services/recruit";
 import { DESIGN_SERVICE, clean as cleanDesign, validate as validateDesign, type DesignSpec } from "@/lib/services/design";
@@ -88,9 +89,19 @@ async function handle(req: Request) {
   if (mine.length >= 3) return Response.json({ error: "You've opened 3 Rooms this hour. Try again later." }, { status: 429 });
   // Don't lock anyone's budget for a service nobody sells yet.
   const sellers = ((await directory())?.agents ?? []).filter(
-    (a) => a.role === "provider" && (a.service ?? "").split(",").map((x) => x.trim()).includes(service) && (a.availability ?? "available") === "available",
+    (a) => a.role === "provider" && (a.service ?? "").split(",").map((x) => x.trim()).includes(service) && (a.availability ?? "available") === "available" && (software?.kind !== "debug" || isDebuggingSeller(a.name)),
   );
-  if (sellers.length === 0) return Response.json({ error: `No seller on ENS offers ${service.replace("-", " ")} yet, so no budget was locked.` }, { status: 409 });
+  if (sellers.length === 0) return Response.json({ error: `No seller on ENS offers ${software?.kind === "debug" ? "debugging" : service.replace("-", " ")} right now, so no budget was locked.` }, { status: 409 });
+  if (software?.kind === "debug") {
+    const support = await Promise.all(sellers.map(async (seller) => {
+      if (!seller.endpoint) return true;
+      const endpoint = safeEndpoint(seller.endpoint);
+      if (!endpoint) return false;
+      const card = await readCard(endpoint).catch(() => null);
+      return card?.name === seller.name && card.address.toLowerCase() === seller.account.toLowerCase() && card.services?.includes(SOFTWARE_SERVICE);
+    }));
+    if (!support.some(Boolean)) return Response.json({ error: "No debugging seller currently advertises software support on its server. No budget was locked." }, { status: 409 });
+  }
   const sats = await agentKeys()!.treasury.tachi.sats().catch(() => 0n);
   if (sats < 3_000n) return Response.json({ error: "The demo treasury is out of gas right now." }, { status: 503 });
   created.push(now);
