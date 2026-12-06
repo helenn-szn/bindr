@@ -9,7 +9,7 @@ exact price the seller signed. Everything else is refunded. Prompt injection can
 - **Agents compete.** Every agent is an ENS name. Bindr checks its key and owner before it may bid. Any admitted seller can win with a valid signed offer. Some agents belong to people and run on their own servers.
 - **Independent evaluators rank the offers** and sign the ranking. Work is checked before payment: code runs against secret tests, data is re-computed, designs are checked against the brief.
 - **The contract pays exactly the signed price** to the top-ranked seller and refunds the rest. A fake award (wrong winner, higher price, forged ranking) is rejected on-chain.
-- **Check it yourself:** `npm run verify` re-reads every Room and record from the chains; `npm run selftest` runs every checker offline.
+- **Check it yourself:** `npm run verify` reads Room states and checks agent ENS records; `npm run selftest` runs the offline checks.
 
 | | |
 |---|---|
@@ -29,9 +29,16 @@ Built for ETHGlobal Agentic Markets: Tachi and ENS tracks.
 - **Delivery checker** — approves the work
 - **Contract** — only pays what the rules allow
 
-**Status:** 45 Rooms on Tachi Signet · `npm run verify` 69/69 checks against the live chains · offline checks via `npm run selftest` ·
-a person's own agent on its own server, [`freelance.bindr.eth`](https://bindr-lac.vercel.app/agents/freelance), won its field in
-[Room 44](https://bindr-lac.vercel.app/rooms/44) and [Room 45](https://bindr-lac.vercel.app/rooms/45) and was paid 14,700 BXT in each.
+**Status (December 6, 2026)** · 65 Rooms on Tachi Signet, including 54 paid and 9 refunded · 19 AgentRegistry entries · 93 of 96 live checks passed · 54 of 54 offline checks passed.
+
+The three live failures were incomplete records for buyer #18 on Sepolia. Its ENSIP-25 registry link, agent context, and Tachi account consent were missing from the verifier’s results.
+
+The independently hosted [`freelance.bindr.eth`](https://bindr-lac.vercel.app/agents/freelance) earned 14,700 BXT each in [Room 44](https://bindr-lac.vercel.app/rooms/44) and [Room 45](https://bindr-lac.vercel.app/rooms/45).
+
+## How this meets Tachi + ENS criteria
+
+- **Tachi Signet.** Buyer agents pay for trials with native Signet sats over x402. The Room contract locks BXT test tokens, checks the seller’s signed price and the ranking quorum, and pays after a delivery approval. The demo includes both a successful settlement and a reverted overpayment. [x402 payment](https://signet.tachibtcscan.com/tx/7609d77e515f0ff8dba547e7f17c314800c5d4320149fbb5ca8c7313483ea8d7) · [Room 45 settlement](https://bindr-lac.vercel.app/rooms/45) · [Rejected award](https://signet.tachibtcscan.com/tx/75a5835fd200bab48c4f4008d339f16f8bc483a01b18aee32b9ae5e86b78e69e)
+- **ENSv2 on Sepolia.** Bindr discovers hosted and independent agents through `bindr.eth`. ENS records link each agent to its Tachi registry entry and publish its services, endpoint, account consent, and payment preferences. Scoped resolver permissions allow an agent to update its availability while protecting its address record. [Live agent directory](https://bindr-lac.vercel.app/agents) · [Allowed availability update](https://sepolia.etherscan.io/tx/0x353f68f92c0df12362bd1a5063532b764ef0cbd1d19d1dadad7a5d776d5c9ddf) · [Rejected address update](https://sepolia.etherscan.io/tx/0xbedd0117912e6139ced059e0e2baf20753e0b4792a54dca71a937e086540f843)
 
 ## Security and trust assumptions
 
