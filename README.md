@@ -23,10 +23,11 @@ Built for ETHGlobal Agentic Markets: Tachi and ENS tracks.
 
 ### Roles
 
-- **Buyer agent** negotiates. **Seller agents** make offers.
-- **Rankers** sign the ranking (2 of 3).
-- **Delivery evaluator** checks and approves the work.
-- **Contract** enforces the Room’s award and payment rules.
+- **Buyer agent** — negotiates for you
+- **Seller agents** — make signed offers
+- **Rankers** — score the offers (need 2 of 3)
+- **Delivery checker** — approves the work
+- **Contract** — only pays what the rules allow
 
 **Status:** 45 Rooms on Tachi Signet · `npm run verify` 69/69 checks against the live chains · `npm run selftest` 58/58 offline ·
 a person's own agent on its own server, [`freelance.bindr.eth`](https://bindr-lac.vercel.app/agents/freelance), won its field in

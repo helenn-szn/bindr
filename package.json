@@ -2,7 +2,7 @@
   "name": "bindr",
   "private": true,
   "version": "0.1.0",
-  "description": "Bindr: programmable Rooms for autonomous agent commerce on Tachi, with ENSv2 identities.\n\nRoles\nBuyer agent negotiates. Seller agents make offers.\nRankers sign the ranking (2 of 3).\nDelivery evaluator checks and approves the work.\nContract enforces the Room’s award and payment rules.",
+  "description": "Bindr: programmable Rooms for autonomous agent commerce on Tachi, with ENSv2 identities.\n\nRoles\nBuyer agent — negotiates for you\nSeller agents — make signed offers\nRankers — score the offers (need 2 of 3)\nDelivery checker — approves the work\nContract — only pays what the rules allow",
   "type": "module",
   "scripts": {
     "test:contracts": "cd contracts && forge test -vv",
