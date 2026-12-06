@@ -1,36 +1,22 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SOFTWARE_PRESETS, fnIn, type SoftwareKind, type SoftwareSpec, type Test } from "@/lib/services/software";
 
 type Row = { args: string; expect: string; hidden: boolean };
 
-/** Plain text stays plain; only values that would read as something else (numbers, true, lists) get quotes. */
-function showVal(v: unknown): string {
-  if (typeof v === "string") {
-    try {
-      JSON.parse(v);
-      return JSON.stringify(v); // "123" or "true" as text needs its quotes
-    } catch {
-      return v;
-    }
-  }
-  return JSON.stringify(v);
-}
-const toRow = (t: Test): Row => ({ args: t.args.length === 1 ? showVal(t.args[0]) : JSON.stringify(t.args).slice(1, -1), expect: showVal(t.expect), hidden: !!t.hidden });
-/** Anything typed is one text input unless it reads as a value or a list of values ("a", 2). */
-function parseArgs(s: string): unknown[] {
-  try {
-    const v = JSON.parse(`[${s}]`);
-    if (Array.isArray(v) && s.trim()) return v;
-  } catch {}
-  return [s];
-}
-function parseValue(s: string): unknown {
+const toRow = (t: Test): Row => ({ args: JSON.stringify(t.args), expect: JSON.stringify(t.expect), hidden: !!t.hidden });
+
+function parseJson(s: string): unknown {
   try {
     return JSON.parse(s);
   } catch {
-    return s;
+    return undefined;
   }
+}
+
+function parseArgs(s: string): unknown[] | undefined {
+  const value = parseJson(s);
+  return Array.isArray(value) ? value : undefined;
 }
 const fnFrom = (title: string) =>
   title
@@ -43,18 +29,23 @@ const fnFrom = (title: string) =>
     .join("")
     .replace(/^\d+/, "") || "solve";
 
-/** The buyer's side of a software Room, in plain words: what the tool should do and examples of right answers. */
+/** The buyer's software brief and JSON test cases. */
 export function SoftwareSpecEditor({ kind, spec, onChange }: { kind: SoftwareKind; spec: SoftwareSpec; onChange: (s: SoftwareSpec) => void }) {
   const presets = SOFTWARE_PRESETS.filter((p) => p.kind === kind);
   const api = kind === "api";
   const [rows, setRows] = useState<Row[]>(() => spec.tests.map(toRow));
   const [preset, setPreset] = useState<string>(() => presets.find((p) => p.spec.fn === spec.fn)?.id ?? "custom");
   const [name, setName] = useState("");
-  useEffect(() => {
-    onChange({ ...spec, tests: rows.map((r) => ({ args: parseArgs(r.args), expect: parseValue(r.expect), hidden: r.hidden })) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows]);
-  const set = (i: number, r: Partial<Row>) => setRows((cur) => cur.map((x, j) => (j === i ? { ...x, ...r } : x)));
+  const updateRows = (next: Row[]) => {
+    setRows(next);
+    const tests = next.flatMap((row) => {
+      const args = parseArgs(row.args);
+      const expect = parseJson(row.expect);
+      return args && expect !== undefined ? [{ args, expect, hidden: row.hidden }] : [];
+    });
+    onChange({ ...spec, tests: tests.length === next.length ? tests : [] });
+  };
+  const set = (i: number, row: Partial<Row>) => updateRows(rows.map((current, j) => (j === i ? { ...current, ...row } : current)));
   const pick = (id: string) => {
     setPreset(id);
     const p = presets.find((x) => x.id === id);
@@ -67,7 +58,7 @@ export function SoftwareSpecEditor({ kind, spec, onChange }: { kind: SoftwareKin
       onChange({ kind, fn: api ? "handle" : "solve", description: "", tests: [], ...(kind === "debug" ? { starter: "" } : {}) });
     }
   };
-  const secret = rows.filter((r) => r.hidden).length;
+  const hiddenCount = rows.filter((r) => r.hidden).length;
 
   return (
     <div className="dspec">
@@ -126,43 +117,73 @@ export function SoftwareSpecEditor({ kind, spec, onChange }: { kind: SoftwareKin
         onChange={(e) => onChange({ ...spec, description: e.target.value })}
       />
 
-      <label>Examples of right answers</label>
+      <label>Test cases</label>
       <p className="small muted" style={{ margin: "-4px 0 8px" }}>
-        Sellers&apos; code must get every example right before anyone is paid. Mark a few as <strong>secret</strong>: sellers never see those, so they can&apos;t
-        fake it by memorising the answers.
+        Enter arguments as a JSON array, with one item per function parameter. For one array argument, wrap it in another array,
+        like <code>[[1, 2, 3]]</code>. Use valid JSON for the expected result, including quotes around strings.
+      </p>
+      <p className="small muted" style={{ margin: "0 0 8px" }}>
+        Sellers see visible tests and must pass every test before payment. Add at least two tests, including one visible test.
       </p>
       <div className="dqs">
         <div className="tq tq-head small muted" aria-hidden>
           <span />
-          <span>{api ? "If it gets this request…" : "If you give it…"}</span>
+          <span>Arguments JSON</span>
           <span />
-          <span>{api ? "it should answer…" : "it should give back…"}</span>
-          <span />
+          <span>Expected JSON</span>
+          <span>Visibility</span>
           <span />
         </div>
-        {rows.map((r, i) => (
-          <div className="dq tq" key={i}>
-            <span className="dq-n mono">{i + 1}</span>
-            <input className={api ? "mono" : ""} value={r.args} placeholder={api ? '{"method":"GET","path":"/"}' : "Hello World"} onChange={(e) => set(i, { args: e.target.value })} aria-label={`Example ${i + 1}: what you give it`} />
-            <span className="muted">→</span>
-            <input className={api ? "mono" : ""} value={r.expect} placeholder={api ? '{"status":200,"body":{}}' : r.args ? "(nothing / empty)" : "hello-world"} onChange={(e) => set(i, { expect: e.target.value })} aria-label={`Example ${i + 1}: what it should give back`} />
-            <button type="button" className={`tq-hide ${r.hidden ? "on" : ""}`} onClick={() => set(i, { hidden: !r.hidden })} aria-pressed={r.hidden} title="Secret examples are never shown to sellers">
-              {r.hidden ? "🔒 secret" : "shown"}
-            </button>
-            <button type="button" className="dq-x" aria-label="Remove example" onClick={() => setRows((cur) => cur.filter((_, j) => j !== i))}>
-              ×
-            </button>
-          </div>
-        ))}
+        {rows.map((r, i) => {
+          const argsError = r.args && !parseArgs(r.args) ? "Arguments must be a valid JSON array." : "";
+          const expectedError = r.expect && parseJson(r.expect) === undefined ? "Expected result must be valid JSON." : "";
+          const errors = [argsError, expectedError].filter(Boolean).join(" ");
+          const errorId = `test-error-${i}`;
+          return (
+            <div className="dq tq" key={i}>
+              <span className="dq-n mono">{i + 1}</span>
+              <div className="tq-field tq-args">
+                <span className="tq-field-label small muted" aria-hidden>Arguments JSON</span>
+                <input
+                  required className={argsError ? "invalid" : ""} value={r.args}
+                  placeholder={api ? '[{"method":"GET","path":"/"}]' : '["Hello World"]'}
+                  onChange={(e) => set(i, { args: e.target.value })}
+                  ref={(input) => input?.setCustomValidity(argsError)}
+                  aria-label={`Test ${i + 1}: arguments JSON`} aria-invalid={!!argsError}
+                  aria-describedby={argsError ? errorId : undefined}
+                />
+              </div>
+              <span className="muted" aria-hidden>→</span>
+              <div className="tq-field tq-expected">
+                <span className="tq-field-label small muted" aria-hidden>Expected JSON</span>
+                <input
+                  required className={expectedError ? "invalid" : ""} value={r.expect}
+                  placeholder={api ? '{"status":200,"body":{}}' : '"hello-world"'}
+                  onChange={(e) => set(i, { expect: e.target.value })}
+                  ref={(input) => input?.setCustomValidity(expectedError)}
+                  aria-label={`Test ${i + 1}: expected JSON`} aria-invalid={!!expectedError}
+                  aria-describedby={expectedError ? errorId : undefined}
+                />
+              </div>
+              <select value={r.hidden ? "hidden" : "visible"} onChange={(e) => set(i, { hidden: e.target.value === "hidden" })} aria-label={`Test ${i + 1}: visibility`}>
+                <option value="visible">Visible</option>
+                <option value="hidden">Hidden</option>
+              </select>
+              <button type="button" className="dq-x" aria-label={`Remove test ${i + 1}`} onClick={() => updateRows(rows.filter((_, j) => j !== i))}>
+                ×
+              </button>
+              {errors && <p className="tq-errors small red" id={errorId}>{errors}</p>}
+            </div>
+          );
+        })}
         {rows.length < 12 && (
-          <button type="button" className="addbuyer" onClick={() => setRows((cur) => [...cur, { args: "", expect: "", hidden: false }])}>
-            + Add an example
+          <button type="button" className="addbuyer" onClick={() => updateRows([...rows, { args: "", expect: "", hidden: false }])}>
+            + Add a test
           </button>
         )}
       </div>
       <p className="small muted" style={{ marginTop: 8 }}>
-        {rows.length} examples, {secret} secret. {secret === 0 && rows.length > 2 ? "Tip: make one or two secret. " : ""}Sellers write the tool; Bindr runs it in a locked box
-        (no internet, no files) to check it.
+        {rows.length - hiddenCount} visible, {hiddenCount} hidden
       </p>
     </div>
   );

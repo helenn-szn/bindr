@@ -1109,10 +1109,8 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
 .dqs .addbuyer { display: block; width: 100%; text-align: center; padding: 12px; border-radius: 12px; border: 1px dashed var(--line-2); background: transparent; color: var(--primary); font: 500 14px var(--sans); cursor: pointer; }
 .dqs .addbuyer:hover { border-color: var(--primary); background: var(--primary-dim); }
 .svcpick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tq input { width: auto; flex: 1 1 140px; min-width: 0; padding: 7px 10px; font-size: 13px; }
+.tq input { width: 100%; min-width: 0; padding: 7px 10px; font: 400 13px var(--mono); }
 .tq input.invalid { border-color: var(--bad); outline-color: var(--bad); }
-.tq-hide { padding: 6px 10px; border-radius: 99px; border: 1px solid var(--line-2); background: none; color: var(--muted); font: 400 11px var(--mono); cursor: pointer; }
-.tq-hide.on { color: #f5c26b; border-color: rgba(245, 194, 107, .4); background: rgba(245, 194, 107, .08); }
 @media (max-width: 900px) { .svcpick { grid-template-columns: 1fr; } }
 .lv-whorow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; margin-top: 10px; }
 /* plain-language service forms */
@@ -1121,8 +1119,10 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
 .presetpick button.on { border-color: var(--primary); background: var(--primary-dim); }
 .presetpick button.on strong { color: var(--primary); }
 .tq { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto minmax(0, 1fr) auto 28px; align-items: center; gap: 8px; }
-.tq input { width: 100%; font-family: var(--sans); font-size: 14px; }
 .tq-head { padding: 0 12px; border: 0; background: none; }
+.tq-field { min-width: 0; }
+.tq-field-label { display: none; }
+.tq-errors { grid-column: 2 / -1; margin: 0; }
 .tq .dq-x { margin-left: 0; }
 .dq-sentence { font-size: 14px; }
 .dpreview { border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 12px; background: var(--panel-2); margin-bottom: 8px; }
@@ -1134,9 +1134,16 @@ details.thread.flagged { box-shadow: inset 3px 0 0 var(--bad); }
 .dspec-raw summary { cursor: pointer; margin-bottom: 6px; }
 @media (max-width: 640px) {
   .presetpick { grid-template-columns: 1fr; }
-  .tq { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) auto 28px; gap: 6px; }
+  .tq { grid-template-columns: 22px minmax(0, 1fr) 28px; grid-template-areas: "number args args" ". expected expected" ". visibility remove" ". errors errors"; gap: 6px; }
   .tq > .muted:not(.dq-n) { display: none; }
   .tq-head { display: none; }
+  .tq .dq-n { grid-area: number; }
+  .tq .tq-args { grid-area: args; }
+  .tq .tq-expected { grid-area: expected; }
+  .tq select { grid-area: visibility; justify-self: start; }
+  .tq .dq-x { grid-area: remove; }
+  .tq .tq-errors { grid-area: errors; }
+  .tq-field-label { display: block; margin-bottom: 4px; }
 }
 .artwork { margin: 14px 0; }
 .artwork-frame { display: grid; place-items: center; padding: 18px; border-radius: 14px; border: 1px solid var(--line-2);
