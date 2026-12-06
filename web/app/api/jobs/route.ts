@@ -100,6 +100,7 @@ async function handle(req: Request) {
   const rules = await rulebook(service);
   const job = createJob({
     service,
+    strictLive: body.strictLive === true || process.env.STRICT_LIVE_MODE === "true",
     data,
     software,
     design,

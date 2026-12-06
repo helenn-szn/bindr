@@ -9,6 +9,7 @@ export async function GET(req: Request) {
     const base = new URL(req.url).origin;
     return json({
       protocol: "bindr-external/1",
+      strictLive: true,
       runtime: "external",
       role: a.role,
       services: a.role === "provider" ? a.services : undefined,

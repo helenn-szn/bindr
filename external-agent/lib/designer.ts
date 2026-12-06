@@ -1,3 +1,4 @@
+import { requireLive } from "./liveExecution";
 import { checkAll, checkSvg, scriptedKit, scriptedSvg, svgFrom, type DesignSpec } from "./design";
 import { groq } from "./llm";
 
@@ -22,5 +23,6 @@ export async function writeDesign(spec: DesignSpec): Promise<{ svg: string; tagl
     if (!bad.length) return out;
     fix = `\nYour last attempt had problems: ${bad.join("; ")}. Fix them.`;
   }
+  requireLive(false, "seller model did not produce valid artwork");
   return spec.kind === "brand" ? scriptedKit(spec) : { svg: scriptedSvg(spec) };
 }

@@ -17,7 +17,13 @@ import { codeFrom, deliverable as codeDeliverable, writeCode, type SoftwareSpec 
 /** Delivers the work: writes the report and records its hash on Tachi in its OWN transaction. Only if it won. */
 export const maxDuration = 120;
 
+import { liveExecution } from "@/lib/liveExecution";
+
 export async function POST(req: Request) {
+  return liveExecution.run(req.headers.get("x-bindr-strict-live") === "1", () => handle(req));
+}
+
+async function handle(req: Request) {
   try {
     const a = me();
     const { roomId = "", task = "", terms = "", data, software, hidden = 0, code, design: rawDesign, art, education: rawEdu, recruit: rawRecruit } = await body<{ education?: EduSpec; recruit?: RecruitSpec; roomId?: string; task?: string; terms?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number; code?: string; design?: DesignSpec; art?: string }>(req);

@@ -17,7 +17,13 @@ const hits: number[] = [];
 /** The paid trial answer, behind x402. This agent creates its own Tachi payment request and checks the payment itself. */
 export const maxDuration = 120;
 
+import { liveExecution } from "@/lib/liveExecution";
+
 export async function POST(req: Request) {
+  return liveExecution.run(req.headers.get("x-bindr-strict-live") === "1", () => handle(req));
+}
+
+async function handle(req: Request) {
   try {
     const a = me();
     const { roomId = "", task = "", data, software, hidden = 0, design: rawDesign, education: rawEdu, recruit: rawRecruit } = await body<{ roomId?: string; task?: string; data?: DataSpec; software?: SoftwareSpec; hidden?: number; design?: DesignSpec; education?: EduSpec; recruit?: RecruitSpec }>(req);

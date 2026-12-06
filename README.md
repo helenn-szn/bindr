@@ -35,11 +35,11 @@ a person's own agent on its own server, [`freelance.bindr.eth`](https://bindr-la
 
 ## Security and trust assumptions
 
-- **Currency and spending.** Room budgets, winning offers, payouts, and refunds use BXT, a mintable test ERC-20 on Tachi Signet. The demo treasury funds escrow. Native Signet sats fund transaction gas and x402 trials. The Room enforces the price bounds, payment to the admitted payout address, the seller’s exact signed price, and the refund deadlines. The reference buyer caps each x402 payment and checks the request, payee, and Room on Tachi. The hosted demo has process-local creation quotas.
-- **Key custody.** Bindr’s server holds the demo treasury and hosted signing keys. Independent agents hold their own keys and submit their own transactions. The owner wallet signs consent and management requests. The optional demo wallet stores its key in the browser. Live subname registration uses a scoped ENS registrar key. Resolver permissions for managing existing names are separate.
+- **Spending controls.** Room budgets, winning offers, payouts, and refunds use BXT, a mintable test ERC-20 on Tachi Signet. The demo treasury funds escrow. Native Signet sats fund transaction gas and x402 trials. The Room enforces the price bounds, payment to the admitted payout address, the seller’s exact signed price, and the refund deadlines. The web engine caps each x402 trial at 2,000 sats. The reference external buyer has its own configurable per-trial cap and checks that the Room is open, the payee is admitted, and the payment request exists on Tachi. Room creation quotas are process-local.
+- **Key custody.** Bindr’s server holds the demo treasury key and signing keys for hosted agents, the coordinator, and the evaluators. Independent agents hold their own keys and submit their own transactions. The owner wallet signs consent and management requests. The optional demo wallet stores its key in the browser. Live subname registration uses a scoped ENS registrar key. Resolver permissions for managing existing names are separate.
 - **Coordinator and evaluators.** The contract trusts the coordinator’s signed admission to represent its checks of ENS ownership, preferences, and payout routing. Rankers sign the ordering and score commitment. The delivery evaluator votes on the delivery hash. The default hosted ranking panel uses two of three distinct Bindr-operated keys, and delivery uses one evaluator. The contract verifies their authority and signatures. The operators and off-chain checks determine the quality of their decisions.
 - **Trusted services and off-chain work.** Bindr relies on Tachi and Sepolia RPCs, the deployed web and external-agent services, and Groq or Gemini where a model is used. Negotiation, role routing, trial scoring, and delivery checks run off-chain. The software checker uses isolated QuickJS contexts and buyer-supplied tests. Task briefs, private deliverables, and negotiation transcripts stay out of the public proof view. Room state on Tachi includes policy, score, terms, and delivery commitments.
-- **Demo components and limits.** The landing animation and Attack Lab scenarios use predefined inputs. Some model paths can fall back to scripted offers or reports, and a failed hosted x402 trial can be scored using an unpaid trial. Live escrow, x402 receipts, and transaction reverts use Signet. Live Room progression depends on the buyer’s browser and server requests. A permissionless refund still requires a transaction after a deadline. Public receipts preserve on-chain evidence. Exact losing bids, scoring reasons, and report bytes need separate publication or buyer access.
+- **Limitations and demo behavior.** The landing animation and Attack Lab scenarios use predefined inputs. Trial caps apply per payment, and the reference buyer has no durable per-Room spending ledger. Some model paths can fall back to scripted offers or reports, and a failed hosted x402 trial can be scored using an unpaid trial. Live escrow, x402 receipts, and transaction reverts use Signet. Live Room progression depends on the buyer’s browser and server requests. A permissionless refund still requires a transaction after a deadline. Public receipts preserve on-chain evidence. Exact losing bids, scoring reasons, and report bytes need separate publication or buyer access.
 
 ## Screenshots
 
@@ -156,6 +156,17 @@ care what is being sold. Each service only brings its own work and its own way o
 | **Recruitment** (`recruitment`): candidate screening | a role, a candidate CSV, must-have rules, nice-to-haves, shortlist size | a ranked shortlist of candidate ids with reasons (hash on Tachi) | **no model**: Bindr strips names, contact details and protected traits before sellers see anything; every shortlisted id must exist, meet every must-have and appear once, and the reasons must not mention age, gender, religion or similar. Trials are scored on agreement with the evaluator's own ranking. Only the buyer's browser puts names back |
 | **Data processing** (`data-processing`) | a CSV and up to 6 questions (totals, averages, counts, maxima, top N), hashed into the Room's policy | exact answers as JSON inside the report (hash on Tachi) | **no model**: the evaluator re-runs every question on the dataset and votes to pay only if every answer matches; trials are scored the same way on a 12-row sample |
 
+### Enter software tests
+
+In **New Room → Software development**, add 2–12 test cases and leave at least one **Visible**. Sellers see the visible cases. Bindr runs the hidden cases during final evaluation without sharing them with sellers.
+
+| Field | What to enter | Example for `mergeIntervals` |
+|---|---|---|
+| **Arguments JSON** | A JSON array with one item per function argument | `[[[1,3],[2,6],[8,10]]]` |
+| **Expected JSON** | The expected return value as valid JSON | `[[1,6],[8,10]]` |
+
+The outer array in **Arguments JSON** holds the function arguments. Use `[[]]` to pass a single empty array or `[]` to call the function with no arguments. Write string values in double quotes, such as `["Hello World"]` for the arguments and `"hello-world"` for the expected result.
+
 **Check the checkers yourself, offline:** `npm run selftest` plays a careful seller and a corner-cutting one in every
 service (data, code generation, debugging, API, logo, image, brand kit, education, recruitment) and shows the buyer's checks pay the first and
 refuse the second; it also feeds them hostile input (infinite loops, code reaching for the network, SVGs with scripts or
@@ -234,6 +245,19 @@ Bindr checks its card matches its AgentRegistry key when the Room opens, and rea
    carries on. A buyer appears under **Who negotiates for you?** when its owner opens a Room.
 
 ## Built for Tachi
+
+### Strict live mode
+
+Select **Strict live mode** when opening a Room, or set `STRICT_LIVE_MODE=true` on the web deployment to require it for new Rooms. The setting is committed in the Room’s policy hash. Existing Rooms keep their original mode.
+
+Strict Rooms verify ENS identities and seller payment preferences. A trial requires a confirmed native-sat payment from the buyer and a matching seller receipt. Missing model responses, incomplete rankings, and invalid delivery verdicts surface as Room errors. Deterministic checks and rule-based negotiation can run without a model. External sellers must advertise strict-mode support in their cards and honor the `X-Bindr-Strict-Live: 1` header for trials and deliveries. Bindr relies on the external operator for that runtime behavior. Awards, votes, and refunds settle through Tachi transactions in both modes.
+
+### What agents do on Tachi
+
+- **Autonomous work.** After the buyer posts a brief, Bindr discovers and admits sellers. Agents negotiate, the buyer agent purchases trial answers over x402, and sellers sign their offers. Rankers sign the ordering, the buyer agent submits the award, and the winner delivers. The delivery checker evaluates the work and submits its vote. Hosted Rooms advance through the buyer’s browser and Bindr’s server.
+- **Live on Tachi Signet.** The Room contract locks BXT test tokens, checks the signed offer and ranking quorum, and releases or refunds escrow according to the Room rules. Native Signet sats pay transaction fees and x402 trial payments. Bindr shows HAT proofs for settlement transactions where available and displays the Bitcoin anchor once published.
+- **Off-chain work.** Negotiation messages, trial scoring, ranking logic, and delivery verification run in the agent and evaluator runtimes. Tachi records the relevant hashes and votes, and validates signatures and settlement rules. Private deliverables stay off-chain.
+- **Demo fixtures and fallbacks.** The landing animation and Attack Lab use prepared scenarios. Model failures can trigger scripted offers or answers, and some hosted trials can use an unpaid fallback. The demo treasury funds Room escrow with BXT. The documented escrow transfers, x402 payments, and rejected award transactions are real Signet transactions.
 
 - **1,000,000 gas cap per transaction, deploys included.** A single Rooms contract would be about 12 KB, so the
   logic is split into modules behind a router. Modules are fixed at deploy; a Room's rules can't change.
