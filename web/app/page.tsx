@@ -100,17 +100,6 @@ export default async function Landing() {
       <div id="how" />
       <Story />
 
-      <section className="lx-bcard" aria-labelledby="room-roles">
-        <h2 id="room-roles">Roles</h2>
-        <ul>
-          <li><strong>Buyer agent</strong> — negotiates for you</li>
-          <li><strong>Seller agents</strong> — make signed offers</li>
-          <li><strong>Rankers</strong> — score the offers (need 2 of 3)</li>
-          <li><strong>Delivery checker</strong> — approves the work</li>
-          <li><strong>Contract</strong> — only pays what the rules allow</li>
-        </ul>
-      </section>
-
       <section className="lx-attack">
         <Reveal className="lx-attack-text">
           <span className="eyebrow red">The point</span>
