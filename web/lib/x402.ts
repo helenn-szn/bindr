@@ -53,11 +53,6 @@ export async function verifyPayment(p: PaymentPayload | null, req: { seller: str
   const { requestId, ticket, payTx } = p.payload ?? ({} as PaymentPayload["payload"]);
   if (!requestId || !ticket || !payTx) return { ok: false as const, reason: "incomplete payment payload" };
   if (!same(ticket, ticketFor(requestId, req.seller, req.roomId, req.amount.toString()))) return { ok: false as const, reason: "not a request this agent issued" };
-  return verifyLedgerPayment({ requestId, payTx, payTo: req.payTo, amount: req.amount });
-}
-
-/** Checks the public payment independently of the seller-issued ticket. */
-export async function verifyLedgerPayment({ requestId, payTx, payTo, amount }: { requestId: string; payTx: string; payTo: string; amount: bigint }) {
   let tx;
   try {
     tx = decodeTachiTx(Buffer.from(payTx, "hex"));
@@ -66,8 +61,8 @@ export async function verifyLedgerPayment({ requestId, payTx, payTo, amount }: {
   }
   if (tx.type !== TACHI_TX_TYPE_PAYMENT_REQUEST_PAY) return { ok: false as const, reason: "not a payment_request_pay tx" };
   if (Buffer.from(tx.vaultPayload).toString("hex") !== requestId) return { ok: false as const, reason: "pays a different request" };
-  const paid = tx.outputs.filter((o) => Buffer.from(o.owner).toString("hex") === payTo.toLowerCase()).reduce((t, o) => t + o.amount, 0n);
-  if (amount <= 0n || paid < amount) return { ok: false as const, reason: `pays ${paid} sats, ${amount} required` };
+  const paid = tx.outputs.filter((o) => Buffer.from(o.owner).toString("hex") === req.payTo.toLowerCase()).reduce((t, o) => t + o.amount, 0n);
+  if (paid < req.amount) return { ok: false as const, reason: `pays ${paid} sats, ${req.amount} required` };
   const hash = Buffer.from(tachiTxHash(tx)).toString("hex");
   const st = await getTachiTx(hash, { baseUrl: TACHI_RPC }).catch(() => null);
   if (!st?.found || st.code !== 0 || !/commit|anchor|final/i.test(st.state || "committed")) return { ok: false as const, reason: `payment not committed on Tachi (${st?.state ?? "unknown"})` };

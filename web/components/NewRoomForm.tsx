@@ -105,7 +105,6 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
   const [max, setMax] = useState(40_000);
   const [hours, setHours] = useState(24);
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]["id"]>("balanced");
-  const [strictLive, setStrictLive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -123,7 +122,7 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       const r = await fetch("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ service, strictLive, ...(isData ? { data: spec } : {}), ...(isSoftware ? { software } : {}), ...(isDesign ? { design } : {}), ...(isEdu ? { education: edu } : {}), ...(isRecruit ? { recruit } : {}), task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined, ...own }),
+        body: JSON.stringify({ service, ...(isData ? { data: spec } : {}), ...(isSoftware ? { software } : {}), ...(isDesign ? { design } : {}), ...(isEdu ? { education: edu } : {}), ...(isRecruit ? { recruit } : {}), task, minPrice: min, maxPrice: max, maxDeliveryHours: hours, priority, owner: address ?? undefined, ...own }),
       });
       const text = await r.text();
       let body: { error?: string; job?: { id: string; policy: { task: string }; startedAt: string }; mac?: string };
@@ -176,8 +175,6 @@ export function NewRoomForm({ crew }: { crew: CrewMember[] }) {
       />
       </>
       )}
-      <label className="row"><input type="checkbox" style={{ width: "auto" }} checked={strictLive} onChange={(e) => setStrictLive(e.target.checked)} /> Strict live mode</label>
-      <p className="small muted">Requires live model responses, verified seller records, and paid trials. Any failed requirement is reported in the Room.</p>
       <div className="pricehead">
         <span className="pricehead-t">Budget in BXT test tokens</span>
       </div>

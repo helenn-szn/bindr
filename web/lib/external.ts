@@ -7,7 +7,7 @@ import { evmAddressFromPubKey } from "@tachibtc/tachi-sdk-ts";
  * answer against the chain. A reference implementation lives in external-agent/ in the repo.
  */
 export const ENDPOINT_KEY = "agent-endpoint[bindr]";
-export type Card = { protocol: string; strictLive?: boolean; role?: "buyer" | "provider"; services?: string[]; field?: string; name: string; title: string; persona: string; address: `0x${string}`; xOnly: string; deliveryHours: number; payout: `0x${string}` };
+export type Card = { protocol: string; role?: "buyer" | "provider"; services?: string[]; field?: string; name: string; title: string; persona: string; address: `0x${string}`; xOnly: string; deliveryHours: number; payout: `0x${string}` };
 
 /** Only public https URLs (no IP literals, no localhost) outside local development. */
 export function safeEndpoint(raw: string): string | null {

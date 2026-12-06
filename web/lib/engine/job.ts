@@ -1,6 +1,4 @@
 import "server-only";
-import { evmAddressFromPubKey } from "@tachibtc/tachi-sdk-ts";
-import { liveExecution, strictLive } from "./liveExecution";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   decodeEventLog,
@@ -17,7 +15,7 @@ import {
   isAddress,
   recoverTypedDataAddress,
 } from "viem";
-import { addr, erc7930, tachiCall } from "../chain";
+import { addr, tachiCall } from "../chain";
 import { bindrAbi as bAbi, registryAbi as rAbi } from "../data";
 import { explain } from "../rules";
 import { agent, agentKeys, canSign, unseal } from "./keys";
@@ -26,7 +24,7 @@ import { ens } from "../chain";
 import { PAYMENT_PREFERENCE, SEPOLIA_ID, TACHI_ID, getEnsData, ownedAccounts, parse7930List } from "../ensips";
 import { normalize } from "viem/ens";
 import { ROOT, byRole, directory } from "../directory";
-import { NETWORK, SCHEME, decodeHeader, encodeHeader, verifyLedgerPayment, type Requirements } from "../x402";
+import { NETWORK, SCHEME, encodeHeader, type Requirements } from "../x402";
 import { ENDPOINT_KEY, callAgent, readCard, safeEndpoint } from "../external";
 import type { Rulebook } from "../rulebook";
 import { DOMAIN, TYPES, type AdmissionMsg, type OfferMsg } from "./eip712";
@@ -61,7 +59,7 @@ type Staff = {
   buyerXOnly?: string;
 };
 
-async function findStaff(quorum: number, buyerChoice?: string, owner?: string, strict = false): Promise<Staff> {
+async function findStaff(quorum: number, buyerChoice?: string, owner?: string): Promise<Staff> {
   const dir = await directory();
   if (!dir) throw new Error("Couldn't reach ENS or Tachi to find this Room's evaluators. Retrying…");
   // Bindr's own agents for the neutral roles: a person's agent can never rank, judge or attest.
@@ -91,21 +89,7 @@ async function findStaff(quorum: number, buyerChoice?: string, owner?: string, s
   }
   const rankers = usable("ranker").map((a) => a.name);
   if (rankers.length < quorum) throw new Error(`Found ${rankers.length} ranking evaluators on ENS, need at least ${quorum}.`);
-  const coordinator = pick("coordinator");
-  const delivery = pick("delivery");
-  if (strict) {
-    const registry = addr("AgentRegistry");
-    if (!dir.registryFromEns || dir.registry.toLowerCase() !== registry.toLowerCase()) throw new Error("Strict live mode: ENS registry pointer could not be verified");
-    const namespace = erc7930(TACHI_ID, registry);
-    await Promise.all([buyer, coordinator, delivery, ...rankers].map(async (name) => {
-      const a = dir.agents.find((entry) => entry.name === name)!;
-      const [link, accounts] = await Promise.all([ensText(name, `agent-registration[${namespace}][${a.agentId}]`), ownedAccounts(ens as never, name, TACHI_ID)]);
-      if (link !== "1" || a.address?.toLowerCase() !== a.account.toLowerCase() || !accounts.some((account) => account.verified && account.account.toLowerCase() === a.account.toLowerCase())) {
-        throw new Error(`Strict live mode: ${name} failed ENS identity verification`);
-      }
-    }));
-  }
-  return { buyer, coordinator, rankers, delivery, ...ext };
+  return { buyer, coordinator: pick("coordinator"), rankers, delivery: pick("delivery"), ...ext };
 }
 /** The buyer's persona and private style, for its AI. */
 async function buyerProfile(job: Job): Promise<BuyerProfile> {
@@ -145,7 +129,7 @@ const roomInfo = (job: Job) => ({
 const specOf = (job: Job): DataSpec | null => (job.policy.data && job.dataCsv ? { name: job.policy.data.name, csv: job.dataCsv, queries: job.policy.data.queries as DataSpec["queries"] } : null);
 /** A data seller's trial: its own tool on the first 12 rows, answers as JSON. */
 export const dataTrial = (spec: DataSpec, seller: string) =>
-  `Ran the questions on a 12-row sample. ${JSON.stringify(run(spec, { sample: 12, careless: !strictLive() && CARELESS.has(seller) }))}`;
+  `Ran the questions on a 12-row sample. ${JSON.stringify(run(spec, { sample: 12, careless: CARELESS.has(seller) }))}`;
 const softOf = (job: Job): SoftwareSpec | null => (job.policy.service === SOFTWARE_SERVICE && job.software ? job.software : null);
 const eduOf = (job: Job): EduSpec | null => (job.policy.service === EDUCATION_SERVICE && job.education ? job.education : null);
 const recOf = (job: Job): RecruitSpec | null => (job.policy.service === RECRUIT_SERVICE && job.recruit ? job.recruit : null);
@@ -173,7 +157,6 @@ export interface Step {
 }
 
 export interface NewRoom {
-  strictLive?: boolean;
   task: string;
   minPrice: number;
   maxPrice: number;
@@ -310,7 +293,6 @@ export function createJob(input: NewRoom, rules?: Rulebook | null): Job {
   const policy: Policy = {
     ...DEFAULT_POLICY,
     ...fromEns,
-    ...(input.strictLive ? { strictLive: true } : {}),
     service,
     ...(spec ? { data: { name: spec.name, rows: parseCsv(spec.csv).rows.length, datasetHash: datasetHash(spec.csv), queries: spec.queries } } : {}),
     ...(edu ? { education: { ...edu, specHash: eduHash(edu) } } : {}),
@@ -380,7 +362,7 @@ async function stepOpen(job: Job) {
   const treasury = agent("treasury").tachi;
   const p = job.policy;
   if (!job.staff) {
-    job.staff = await findStaff(p.rankQuorum ?? 2, job.buyerChoice, job.owner, p.strictLive);
+    job.staff = await findStaff(p.rankQuorum ?? 2, job.buyerChoice, job.owner);
     job.rankingSigners = signersOf(job);
     job.steps.push({
       step: `Found on ENS: buyer ${job.staff.buyer}, ${job.staff.rankers.length} ranking evaluators, delivery evaluator ${job.staff.delivery}`,
@@ -486,10 +468,6 @@ async function stepAdmit(job: Job) {
           runnable = card.address.toLowerCase() === acct && card.name === name;
           runDetail = runnable ? `external agent at ${new URL(ep).host}` : `card at ${new URL(ep).host} doesn't match the registry`;
           if (runnable) {
-            if (job.policy.strictLive && card.strictLive !== true) {
-              runnable = false;
-              runDetail = "external seller does not advertise strict live execution";
-            }
             endpoint = ep;
             cardPayout = card.payout;
             cardField = card.field;
@@ -507,7 +485,7 @@ async function stepAdmit(job: Job) {
         },
         {
           rule: "ENSIP-28: the agent's Tachi key is listed on its name and signed its consent",
-          pass: (!job.policy.strictLive && keys.length === 0) || !!keyListing?.verified,
+          pass: keys.length === 0 || !!keyListing?.verified,
           detail: keys.length === 0 ? "no account listing published" : keyListing ? keyListing.reason : "registry key not listed",
         },
         {
@@ -517,7 +495,7 @@ async function stepAdmit(job: Job) {
         },
         {
           rule: "ENSIP-31: the seller accepts this Room's payment asset",
-          pass: prefs !== null && ((!job.policy.strictLive && prefs.length === 0) || prefs.some((x) => x.chainId === TACHI_ID && x.address?.toLowerCase() === escrow)),
+          pass: prefs !== null && (prefs.length === 0 || prefs.some((x) => x.chainId === TACHI_ID && x.address?.toLowerCase() === escrow)),
           detail: prefs === null ? "payment-preference record is malformed" : prefs.length === 0 ? "no preference published (accepts any)" : "escrow asset on Tachi is listed",
         },
         {
@@ -612,7 +590,7 @@ async function stepNegotiate(job: Job) {
     try {
       offer = p.endpoint ? await externalTurn(job, p, round) : await providerTurn(job.policy, p, job.negotiation, round);
     } catch (e) {
-      if (!p.endpoint || job.policy.strictLive) throw e;
+      if (!p.endpoint) throw e;
       return dropProvider(job, p.name, `didn't answer the negotiation (${String((e as Error).message).slice(0, 80)})`);
     }
     job.negotiation.push({ from: p.name, to: staffOf(job).buyer, round, text: offer.text, price: offer.price, hours: offer.hours });
@@ -627,7 +605,6 @@ async function stepNegotiate(job: Job) {
         if (!data.message) throw new Error(data.error ?? "no reply");
         ask = String(data.message).slice(0, 600);
       } catch (e) {
-        if (job.policy.strictLive) throw e;
         job.steps.push({ step: `${staffOf(job).buyer} didn't answer ${p.name} (${String((e as Error).message).slice(0, 80)}); the seller's offer stands`, actor: staffOf(job).buyer, ok: false });
         ask = "(no reply)";
       }
@@ -652,7 +629,7 @@ const appUrl = () =>
   (process.env.BINDR_URL ??
     (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : process.env.NODE_ENV === "production" ? "https://bindr-lac.vercel.app" : "http://localhost:3000")).replace(/\/$/, "");
 
-type TrialPay = { sats: string; payTo?: string; requestId?: string; ticket?: string; requestUrl?: string; payTx?: string; payUrl?: string; receipt?: string };
+type TrialPay = { sats: string; requestId?: string; ticket?: string; requestUrl?: string; payTx?: string; payUrl?: string; receipt?: string };
 
 /**
  * The buyer agent buys each seller's trial answer over x402: the seller's endpoint answers 402 with a fresh
@@ -667,21 +644,14 @@ async function paidTrial(job: Job, p: ProviderProfile): Promise<string> {
   const ed = eduOf(job);
   const rc = recOf(job);
   const body = JSON.stringify({ roomId: job.roomId, task: job.policy.task, ...(spec ? { data: spec } : {}), ...(ds ? { design: ds } : {}), ...(ed ? { education: ed } : {}), ...(rc ? { recruit: publicRecruit(rc) } : {}), ...(sw ? { software: publicSpec(sw), hidden: sw.tests.length - publicSpec(sw).tests.length } : {}) });
-  const strictHeaders: Record<string, string> = job.policy.strictLive ? { "X-Bindr-Strict-Live": "1" } : {};
   const pays = ((job as Job & { trialPays?: Record<string, TrialPay> }).trialPays ??= {});
   let tp = pays[p.name];
   if (!tp?.payTx) {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...strictHeaders }, body, redirect: job.policy.strictLive ? "error" : "follow" });
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body });
     const j = (await r.json().catch(() => ({}))) as { accepts?: Requirements[]; error?: string };
     const req = j.accepts?.find((a) => a.scheme === SCHEME && a.network === NETWORK);
     if (r.status !== 402 || !req) throw new Error(`${p.name} trial endpoint: ${r.status} ${j.error ?? ""}`.trim());
     const sats = BigInt(req.maxAmountRequired);
-    if (job.policy.strictLive) {
-      if (sats <= 0n) throw new Error("Strict live mode: trial requires a positive Signet payment");
-      if (!/^[a-f0-9]{64}$/i.test(req.payTo) || evmAddressFromPubKey(req.payTo).toLowerCase() !== job.admitted[p.name].address.toLowerCase()) {
-        throw new Error("Strict live mode: trial payment recipient does not match the admitted seller");
-      }
-    }
     if (sats > 2_000n) throw new Error(`${p.name} asks ${sats} sats for a trial, over the 2,000 cap`);
     job.steps.push({ step: `${p.name} answers HTTP 402: ${sats} sats for its trial answer (Tachi payment request)`, actor: p.name, ok: true, tx: req.extra.requestTx });
     const ep = staffOf(job).buyerEndpoint;
@@ -697,25 +667,16 @@ async function paidTrial(job: Job, p: ProviderProfile): Promise<string> {
       if (!data.txHex || !data.url) throw new Error(`${staffOf(job).buyer} wouldn't pay: ${data.error ?? "no payment"}`);
       pay = { url: data.url, txHex: data.txHex };
     } else pay = await agent(label(staffOf(job).buyer)).tachi.payRequest(req.extra.requestId, req.payTo, sats);
-    tp = pays[p.name] = { sats: sats.toString(), payTo: req.payTo, requestId: req.extra.requestId, ticket: req.extra.ticket, requestUrl: req.extra.requestTx, payTx: pay.txHex, payUrl: pay.url };
+    tp = pays[p.name] = { sats: sats.toString(), requestId: req.extra.requestId, ticket: req.extra.ticket, requestUrl: req.extra.requestTx, payTx: pay.txHex, payUrl: pay.url };
     job.steps.push({ step: `${staffOf(job).buyer} pays ${sats} sats on Tachi for ${p.name}'s trial (x402)`, actor: staffOf(job).buyer, ok: true, tx: pay.url });
-  }
-  const confirmed = job.policy.strictLive ? await verifyLedgerPayment({ requestId: tp.requestId!, payTx: tp.payTx!, payTo: tp.payTo!, amount: BigInt(tp.sats) }) : null;
-  if (confirmed && !confirmed.ok) throw new Error(`Strict live mode: ${confirmed.reason}`);
-  if (confirmed?.ok && confirmed.payer !== (staffOf(job).buyerXOnly ?? agent(label(staffOf(job).buyer)).tachi.owner).toLowerCase()) {
-    throw new Error("Strict live mode: trial payment does not come from the Room buyer");
   }
   const header = encodeHeader({ x402Version: 1, scheme: SCHEME, network: NETWORK, payload: { requestId: tp.requestId, ticket: tp.ticket, payTx: tp.payTx } });
   let last = "";
   for (let i = 0; i < 3; i++) {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-PAYMENT": header, ...strictHeaders }, body, redirect: job.policy.strictLive ? "error" : "follow" });
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-PAYMENT": header }, body });
     const j = (await r.json().catch(() => ({}))) as { answer?: string; error?: string };
     if (r.ok && j.answer) {
       tp.receipt = r.headers.get("x-payment-response") ?? undefined;
-      if (confirmed?.ok) {
-        const receipt = decodeHeader<{ success?: boolean; transaction?: string }>(tp.receipt ?? null);
-        if (receipt?.success !== true || receipt.transaction !== confirmed.hash) throw new Error("Strict live mode: seller did not return a receipt for the confirmed trial payment");
-      }
       job.steps.push({ step: `${p.name} verifies the payment on Tachi and releases its trial answer`, actor: p.name, ok: true });
       return j.answer;
     }
@@ -731,7 +692,7 @@ async function stepTrial(job: Job) {
     job.trials[p.name] = await paidTrial(job, p);
   } catch (e) {
     const paid = (job as Job & { trialPays?: Record<string, TrialPay> }).trialPays?.[p.name]?.payTx;
-    if (job.policy.strictLive || (paid && job.attempts < 2)) throw e; // paid but no answer yet: retry the same payment
+    if (paid && job.attempts < 2) throw e; // paid but no answer yet: retry the same payment
     if (p.endpoint) {
       // Never write an answer on an external agent's behalf.
       job.steps.push({ step: `x402 trial with ${p.name} didn't complete (${String((e as Error).message).slice(0, 120)}); no trial answer`, actor: staffOf(job).buyer, ok: false });
@@ -832,7 +793,6 @@ async function stepRank(job: Job) {
         if (who.toLowerCase() !== a.address.toLowerCase()) throw new Error("signed by the wrong key");
         signature = data.signature;
       } catch (e) {
-        if (job.policy.strictLive) throw e;
         job.steps.push({ step: `${p.name} didn't sign its offer (${String((e as Error).message).slice(0, 100)})`, actor: p.name, ok: false });
         continue;
       }
@@ -937,7 +897,7 @@ async function stepDeliver(job: Job) {
         ...(recOf(job) ? { recruit: publicRecruit(recOf(job)!), art: job.trials[top] } : {}),
         ...(xw ? { software: publicSpec(xw), hidden: xw.tests.length - publicSpec(xw).tests.length, code: job.trials[top] } : {}),
       },
-      { timeoutMs: 120_000, headers: job.policy.strictLive ? { "X-Bindr-Strict-Live": "1" } : undefined },
+      { timeoutMs: 120_000 },
     );
     if (!d.report) throw new Error(`${top} didn't deliver: ${d.error ?? "no report"}`);
     const r = await tachiCall<{ status: number; deliveryHash: Hex }>(addr("Bindr"), bindrAbi, "room", [BigInt(job.roomId!)]);
@@ -966,7 +926,7 @@ async function stepDeliver(job: Job) {
     const code = codeFrom(job.trials[top] ?? (await softwareTrial(dsoft, p)));
     const pub = publicSpec(dsoft);
     job.report = softDeliverable(dsoft, code, top, await runTests(code, pub.fn, pub.tests));
-  } else job.report = dspec ? deliverable(dspec, run(dspec, { careless: !strictLive() && CARELESS.has(top) }), top) : await writeReport(job.policy, p, o.terms);
+  } else job.report = dspec ? deliverable(dspec, run(dspec, { careless: CARELESS.has(top) }), top) : await writeReport(job.policy, p, o.terms);
   const s = await agent(label(top)).tachi.send(addr("Bindr"), data("deliver", [BigInt(job.roomId!), keccak256(stringToHex(job.report))]));
   job.steps.push({ step: `${top} delivers (report hash on-chain)`, actor: top, ok: true, tx: s.url, gas: s.gas_used });
   job.stage = "verify";
@@ -1084,7 +1044,7 @@ export async function advance(job: Job, retryAdmission = false): Promise<Job> {
   const fn = RUN[job.stage];
   if (!fn) return job;
   try {
-    await liveExecution.run(job.policy.strictLive === true, () => fn(job));
+    await fn(job);
     job.error = undefined;
     job.attempts = 0;
   } catch (e) {

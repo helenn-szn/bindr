@@ -23,13 +23,7 @@ const hits: number[] = [];
  *   POST { roomId, task }                       → 402 + a fresh Tachi payment request for TRIAL_SATS
  *   POST { roomId, task } + X-PAYMENT header    → 200 { answer } once the payment is verified on Tachi
  */
-import { liveExecution } from "@/lib/engine/liveExecution";
-
 export async function POST(req: Request, { params }: { params: Promise<{ label: string }> }) {
-  return liveExecution.run(req.headers.get("x-bindr-strict-live") === "1", () => handle(req, params));
-}
-
-async function handle(req: Request, params: Promise<{ label: string }>) {
   try {
     const { label } = await params;
     const body = (await req.json().catch(() => ({}))) as { roomId?: string; task?: string; data?: DataSpec; software?: SoftwareSpec; design?: DesignSpec; education?: EduSpec; recruit?: RecruitSpec; hidden?: number };

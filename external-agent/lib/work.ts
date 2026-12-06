@@ -1,7 +1,6 @@
 /** Education and recruitment work, done by this agent with its owner's model key (GROQ_API_KEY) or built-in fallbacks. */
 import { check as checkEdu, format, scripted, type EduSpec } from "./education";
 import { check as checkShortlist, deliverable, publicSpec, ruleText, scriptedPicks, type RecruitSpec } from "./recruit";
-import { hasText, requireLive } from "./liveExecution";
 import { groq } from "./llm";
 import { inTurf, turf } from "./research";
 
@@ -15,7 +14,6 @@ export async function eduPreview(s: EduSpec, name: string): Promise<string> {
       `In at most 140 words give ${s.kind === "summary" ? "your 3-5 key findings with one real source each" : "your learning objectives and a timed outline"}. Return {"answer": string}.`,
     450,
   );
-  requireLive(hasText(r?.answer), "seller model did not return an education trial");
   return r?.answer ?? scripted(s, name).split("\n").slice(0, 12).join("\n");
 }
 
@@ -32,7 +30,6 @@ export async function eduReport(s: EduSpec, name: string, terms: string): Promis
     if (!bad.length) return r.report;
     fix = `\nYour last draft had problems: ${bad.join("; ")}. Fix them.`;
   }
-  requireLive(false, "seller model did not produce a valid education report");
   return scripted(s, name);
 }
 
@@ -49,6 +46,5 @@ export async function shortlist(s: RecruitSpec, name: string): Promise<string> {
     const doc = deliverable(s, r!.shortlist.map((x) => ({ id: String(x.id), why: String(x.why ?? "").slice(0, 240) })), name);
     if (!checkShortlist(doc, s).length) return doc;
   }
-  requireLive(false, "seller model did not produce a valid shortlist");
   return deliverable(s, scriptedPicks(s), name);
 }

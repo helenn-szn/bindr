@@ -3,7 +3,6 @@
  * (AGENT_TURF): jobs inside it get expert answers, jobs outside it a capable generalist's.
  * Without a key it falls back to short template answers, which score poorly: set the key to compete.
  */
-import { hasText, requireLive } from "./liveExecution";
 import { groq } from "./llm";
 
 export const turf = () =>
@@ -28,7 +27,6 @@ export async function researchTrial(name: string, task: string): Promise<string 
     `Trial task for this job (${task}): in at most 120 words, give your three most important findings and one pricing insight. Return {"answer": string}.`,
     450,
   );
-  requireLive(hasText(r?.answer), "seller model did not return a trial answer");
   return r?.answer ?? null;
 }
 
@@ -40,6 +38,5 @@ export async function researchReport(name: string, title: string, task: string, 
       `Mention once that it was prepared by ${name} (${title}). Return {"report": string}.`,
     1600,
   );
-  requireLive(hasText(r?.report), "seller model did not return a report");
   return r?.report ?? null;
 }

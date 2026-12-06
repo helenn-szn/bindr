@@ -173,10 +173,7 @@ export function LiveRoom({ id }: { id: string }) {
           {live ? <span className="spinner" aria-hidden /> : <span className={`lv-done ${refunded || j.stage === "failed" ? "bad" : ""}`}>{refunded || j.stage === "failed" ? "!" : "✓"}</span>}
           <b className="lv-title">{headline(j)}</b>
         </div>
-        <div className="row">
-          {j.policy.strictLive === true && <span className="pill blue">Strict live</span>}
-          {j.roomId && <span className="pill">Room #{j.roomId}</span>}
-        </div>
+        {j.roomId && <span className="pill">Room #{j.roomId}</span>}
       </div>
       <RoomTimeline run={j} />
       {j.error && <p className="small red" style={{ margin: 0 }}>{j.stage === "failed" ? j.error : `Retrying: ${j.error}`}</p>}

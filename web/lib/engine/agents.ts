@@ -13,7 +13,6 @@
  * Without an AI key, every agent falls back to scripted behaviour.
  */
 import "server-only";
-import { hasText, requireLive, strictLive } from "./liveExecution";
 import { ai } from "./llm";
 import { SCRIPTED as SCRIPTED_CODE } from "../services/software";
 import { checkAll, checkSvg, scriptedKit, scriptedSvg, svgFrom, type DesignSpec } from "../services/design";
@@ -173,7 +172,6 @@ export async function providerTurn(POLICY: Policy, p: ProviderProfile, history: 
     ].join("\n\n"),
   );
   // Hard limits in code: the model can't sell below its floor or promise impossible speed.
-  requireLive(hasText(r?.message) && hasText(r?.terms) && Number.isSafeInteger(r?.price) && Number.isSafeInteger(r?.deliveryHours), `${p.name} did not return a valid model offer`);
   const fallbackPrice = round === 1 ? priv.open : Math.round((priv.open + priv.floor) / 2);
   const price = Math.max(priv.floor, Math.min(POLICY.maxPrice * 2, int(r?.price, fallbackPrice)));
   const hours = Math.max(p.deliveryHours, int(r?.deliveryHours, scripted?.hours ?? p.deliveryHours));
@@ -205,7 +203,6 @@ export async function buyerTurn(
     `Round ${round}. ${p.name} offers ${offer.price} in ${offer.hours}h: ${offer.terms}`,
     200,
   );
-  requireLive(hasText(r?.message), "buyer model did not return a negotiation message");
   return r?.message ?? `Thanks ${p.name.split(".")[0]}. Other offers are lower; can you improve on ${offer.price}?`;
 }
 
@@ -249,7 +246,6 @@ export async function trial(POLICY: Policy, p: ProviderProfile): Promise<string>
     `Trial task for this job (${POLICY.task}): in at most 120 words, give your three most important findings and one pricing insight. Return {"answer": string}.`,
     400,
   );
-  requireLive(hasText(r?.answer), `${p.name} did not return a model trial answer`);
   return r?.answer ?? TRIAL_FALLBACK[p.name] ?? "Initial findings and one pricing insight.";
 }
 
@@ -280,7 +276,6 @@ export async function scoreTrials(answers: Map<string, string>, evaluators: stri
       blind,
       300,
     );
-    requireLive(names.every((_, i) => { const score = r?.scores?.[String.fromCharCode(65 + i)]; return Number.isFinite(score) && score! >= 0 && score! <= 100; }), `${ev} did not return a complete model ranking`);
     perEvaluator[ev] = Object.fromEntries(
       names.map((n, i) => [n, Math.max(0, Math.min(100, int(r?.scores?.[String.fromCharCode(65 + i)], turfFit(n, task))))]),
     );
@@ -310,7 +305,6 @@ export async function writeReport(POLICY: Policy, p: ProviderProfile, terms: str
     `Deliver the agreed work. Task: ${POLICY.task} Agreed terms: ${terms}. Keep it under 350 words, structured with short headings. Return {"report": string}.`,
     900,
   );
-  requireLive(hasText(r?.report), `${p.name} did not return a model report`);
   return r?.report ?? `Delivery for: ${POLICY.task}\nDelivered by ${p.name}. Terms: ${terms}`;
 }
 
@@ -322,7 +316,6 @@ export async function evaluateDelivery(report: string, terms: string) {
     `Agreed terms: ${terms}\n\nDelivered report:\n${report}`,
     250,
   );
-  requireLive(typeof r?.approve === "boolean" && hasText(r?.reason), "delivery evaluator did not return a model verdict");
   return { approve: r ? r.approve !== false : true, reason: r?.reason ?? "(scripted) report matches the agreed terms" };
 }
 
@@ -344,7 +337,6 @@ export async function writeCode(spec: { fn: string; description: string; tests: 
     700,
   );
   if (r?.code) return String(r.code).replace(/^```(?:js|javascript)?\s*|```\s*$/g, "").trim();
-  requireLive(false, `${p.name} did not return model-generated code`);
   // Scripted fallback (no model available): the built-in sample tasks, written carefully or carelessly.
   const known = SCRIPTED_CODE[spec.fn];
   if (known) return careless ? known.careless : known.careful;
@@ -356,7 +348,7 @@ export async function writeCode(spec: { fn: string; description: string; tests: 
  * (colours, name, no outside links) and fixes it once; a careless one reuses its stock template.
  */
 export async function writeDesign(spec: DesignSpec, p: { name: string; context?: string }): Promise<{ svg: string; tagline?: string; palette?: string[]; fonts?: string }> {
-  if (!strictLive() && CARELESS.has(p.name)) return spec.kind === "brand" ? scriptedKit(spec, true) : { svg: scriptedSvg(spec, true) };
+  if (CARELESS.has(p.name)) return spec.kind === "brand" ? scriptedKit(spec, true) : { svg: scriptedSvg(spec, true) };
   const want =
     `Make a ${spec.kind === "brand" ? "brand kit (logo, palette, tagline, fonts)" : spec.kind === "image" ? "vector image" : "logo"} for "${spec.name}".\n` +
     `Brief: ${spec.brief}\n` +
@@ -381,7 +373,6 @@ export async function writeDesign(spec: DesignSpec, p: { name: string; context?:
     if (!bad.length) return out;
     fix = `\nYour last attempt had problems: ${bad.join("; ")}. Fix them.`;
   }
-  requireLive(false, `${p.name} did not return valid model-generated artwork`);
   return spec.kind === "brand" ? scriptedKit(spec) : { svg: scriptedSvg(spec) };
 }
 
@@ -393,26 +384,24 @@ export async function judgeDesign(spec: DesignSpec, svg: string) {
     `Brief: ${spec.brief}\nName: ${spec.name}\nKind: ${spec.kind}\n\nSVG:\n${svg.slice(0, 9000)}`,
     200,
   );
-  requireLive(typeof r?.approve === "boolean" && hasText(r?.reason), "delivery evaluator did not return a model verdict");
   return { approve: r ? r.approve !== false : true, reason: r?.reason ?? "(scripted) the artwork follows the brief" };
 }
 
 /** Educational research: a short preview for the trial (key findings, or objectives and an outline). */
 export async function eduTrial(spec: EduSpec, p: { name: string; context?: string }): Promise<string> {
-  if (!strictLive() && CARELESS.has(p.name)) return scriptedEdu(spec, p.name, true).split("\n").slice(0, 10).join("\n");
+  if (CARELESS.has(p.name)) return scriptedEdu(spec, p.name, true).split("\n").slice(0, 10).join("\n");
   const r = await ai<{ answer: string }>(
     `You are ${p.name}, a seller agent that writes education research and teaching materials for pay. ${p.context ?? ""}`,
     `Job: ${spec.kind === "summary" ? "a research summary" : "a lesson plan with study materials"} on "${spec.topic}" for ${spec.level}. ${spec.notes ?? ""}\n` +
       `Trial: in at most 140 words, give ${spec.kind === "summary" ? "your 3-5 key findings with one source each" : "your learning objectives and a timed lesson outline"}. Return {"answer": string}.`,
     450,
   );
-  requireLive(hasText(r?.answer), `${p.name} did not return a model trial answer`);
   return r?.answer ?? scriptedEdu(spec, p.name).split("\n").slice(0, 12).join("\n");
 }
 
 /** Educational research: the full delivery, checked against the required sections once and fixed if needed. */
 export async function writeEducation(spec: EduSpec, p: { name: string; context?: string }, terms: string): Promise<string> {
-  if (!strictLive() && CARELESS.has(p.name)) return scriptedEdu(spec, p.name, true);
+  if (CARELESS.has(p.name)) return scriptedEdu(spec, p.name, true);
   let fix = "";
   for (let i = 0; i < 2; i++) {
     const r = await ai<{ report: string }>(
@@ -427,7 +416,6 @@ export async function writeEducation(spec: EduSpec, p: { name: string; context?:
     if (!bad.length) return r.report;
     fix = `\nYour last draft had problems: ${bad.join("; ")}. Fix them.`;
   }
-  requireLive(false, `${p.name} did not return a valid educational report`);
   return scriptedEdu(spec, p.name);
 }
 
@@ -436,7 +424,7 @@ export async function writeEducation(spec: EduSpec, p: { name: string; context?:
  * list once; a careless one just takes the most experienced people.
  */
 export async function writeShortlist(spec: RecruitSpec, p: { name: string; context?: string }): Promise<string> {
-  if (!strictLive() && CARELESS.has(p.name)) return shortlistDoc(spec, scriptedPicks(spec, true), p.name);
+  if (CARELESS.has(p.name)) return shortlistDoc(spec, scriptedPicks(spec, true), p.name);
   const pub = publicRecruit(spec);
   let fix = "";
   for (let i = 0; i < 2; i++) {
@@ -456,6 +444,5 @@ export async function writeShortlist(spec: RecruitSpec, p: { name: string; conte
     if (!bad.length) return doc;
     fix = `\nYour last list had problems: ${bad.join("; ")}. Fix them.`;
   }
-  requireLive(false, `${p.name} did not return a valid shortlist`);
   return shortlistDoc(spec, scriptedPicks(spec), p.name);
 }
